@@ -6,7 +6,7 @@
 # VLC for iOS cannot send the Referer header the CDN requires, so on iSH the
 # stream is played through a tiny local proxy (busybox nc + a shell handler) that adds it.
 
-version_number="2.0.1"
+version_number="2.1.0-beta"
 
 # ---------- configuration (override with environment variables) ----------
 mode="${KARI_MODE:-sub}"                    # sub | dub
@@ -509,7 +509,7 @@ play_episode() {
     update_history
     if [ -n "$from_watchlist" ]; then
         remove_line "$watch_file" "$from_watchlist"
-        say "Removed \"$from_watchlist\" from your watchlist (it's in Continue watching now)."
+        info "Removed \"$from_watchlist\" from your watchlist (it's in Continue watching now)."
         from_watchlist=""
     fi
     case "$player" in
@@ -884,6 +884,78 @@ dismiss	dismiss (don't show again)" ;;
     done
 }
 
+# ---------- watch order ----------
+# Walks AniList's relations (sequels, prequels, side stories, spin-offs) from
+# the picked anime and lists the whole franchise by release date. Spin-offs
+# are listed but their own relations are not followed. Recaps, crossovers
+# (CHARACTER), remakes (ALTERNATIVE) and music videos are left out.
+# Returns 0 when an entry was picked to watch.
+watch_order() {
+    _wseen="[$anilist_id]" _wfront="[$anilist_id]" _wall='[]' _wleaf='[]' _wround=0 _wfrom=$anilist_id
+    info "Building the watch order for $title..."
+    while [ "$_wfront" != "[]" ] && [ $_wround -lt 15 ]; do
+        _wround=$((_wround + 1)) _wp=1
+        while :; do
+            _wr=$(anilist 'query($ids:[Int],$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(id_in:$ids,type:ANIME){id idMal format status episodes nextAiringEpisode{episode} startDate{year month day} title{english romaji userPreferred} relations{edges{relationType node{id type format}}}}}}' \
+                "{\"ids\":$_wfront,\"p\":$_wp}") || return 1
+            _wm=$(printf '%s' "$_wr" | jq -c '.data.Page.media')
+            _wall=$(jq -cn --argjson a "$_wall" --argjson m "$_wm" '$a + $m')
+            printf '%s' "$_wr" | jq -e '.data.Page.pageInfo.hasNextPage' >/dev/null || break
+            _wp=$((_wp + 1))
+        done
+        _wseen=$(jq -cn --argjson s "$_wseen" --argjson f "$_wfront" '$s + $f | unique')
+        _we=$(jq -cn --argjson a "$_wall" --argjson f "$_wfront" --argjson leaf "$_wleaf" '
+            [$a[] | select(.id as $i | ($f | index($i)) and ($leaf | index($i) | not))
+             | .relations.edges[]
+             | select(.node.type == "ANIME" and .node.format != "MUSIC"
+                 and (.relationType | IN("PREQUEL", "SEQUEL", "PARENT", "SIDE_STORY", "SPIN_OFF")))]')
+        _wfront=$(jq -cn --argjson e "$_we" --argjson s "$_wseen" '[$e[].node.id] | unique - $s | .[:150]')
+        _wleaf=$(jq -cn --argjson e "$_we" --argjson l "$_wleaf" --argjson s "$_wseen" '
+            $l + ([$e[] | select(.relationType == "SPIN_OFF") | .node.id]
+                  - [$e[] | select(.relationType != "SPIN_OFF") | .node.id] - $s) | unique')
+        [ "$(jq -n --argjson s "$_wseen" '$s | length')" -ge 150 ] && break
+    done
+    _whist=$({ [ -f "$hist_file" ] && cut -f1,3,4 "$hist_file"; } |
+        jq -Rn '[inputs | split("\t") | {key: .[0], value: {w: (.[1] | tonumber? // 0), n: (.[2] | tonumber? // 0)}}] | from_entries')
+    # lines: anilist_id<TAB>mal_id<TAB>episodes<TAB>title<TAB>label (like search_anime)
+    _wlist=$(jq -nr --argjson a "$_wall" --argjson leaf "$_wleaf" --argjson h "$_whist" --argjson from "$_wfrom" \
+        --argjson num "$(if has fzf && [ -z "$KARI_NO_FZF" ]; then echo true; else echo false; fi)" '
+        def t: .title.english // .title.userPreferred // .title.romaji;
+        def avail: if .nextAiringEpisode then .nextAiringEpisode.episode - 1 else (.episodes // 0) end;
+        def tag: if (.id as $i | $leaf | index($i)) then "Spin-off"
+            else {TV: "Season", TV_SHORT: "Shorts", MOVIE: "Movie", OVA: "OVA", ONA: "ONA", SPECIAL: "Special"}[.format // ""] // "Other" end;
+        $a | unique_by(.id)
+        | sort_by([.startDate.year // 9999, .startDate.month // 13, .startDate.day // 32])
+        | to_entries[] | .key as $k | .value
+        | (avail) as $n | $h[.id | tostring] as $w
+        | (if $w == null then "  "
+           elif ($w.n > 0 and $w.w >= $w.n) or ($n > 0 and $w.w >= $n) then "✓ "
+           else "▶ " end) as $mark
+        | ([(if .startDate.year then "\(.startDate.year)" else "TBA" end)]
+           + (if .status == "NOT_YET_RELEASED" then ["not out yet"]
+              elif $n > 1 then ["\($n) eps"] else [] end)
+           + (if $w != null and $mark == "▶ " then ["watched \($w.w)"] else [] end)) as $info
+        | [.id, (.idMal // 0), $n, t,
+           "\(if $num then ($k + 1 | tostring | if length < 2 then " " + . else . end) + ". " else "" end)\($mark)\(tag | . + "        " | .[:9]) \(t)  (\($info | join(", ")))\(if .id == $from then "  <- searched" else "" end)"]
+        | map(tostring) | join("\t")')
+    [ -n "$_wlist" ] || { info "No watch order found."; return 1; }
+    while :; do
+        screen
+        printf '\033[1;35mWatch order: %s\033[0m\n' "$title" >&2
+        printf '\033[2mBy release date. ✓ watched, ▶ started.\033[0m\n' >&2
+        _wpick=$(printf '%s\n' "$_wlist" | menu "Pick one to watch (Enter quits): ") || return 1
+        mal_id=$(printf '%s' "$_wpick" | cut -f2)
+        if [ "$mal_id" = 0 ] || [ "$(printf '%s' "$_wpick" | cut -f3)" = 0 ]; then
+            say "That one isn't available to watch yet."
+            continue
+        fi
+        anilist_id=$(printf '%s' "$_wpick" | cut -f1)
+        ep_count=$(printf '%s' "$_wpick" | cut -f3)
+        title=$(printf '%s' "$_wpick" | cut -f4)
+        select_episode && return 0
+    done
+}
+
 # ---------- after-play menu ----------
 loop_menu() {
     while :; do
@@ -921,6 +993,7 @@ quit	quit"
             start) start_menu ;;
             quit | '') exit 0 ;;
         esac
+        screen
         play_and_pause
     done
 }
@@ -1181,6 +1254,7 @@ Options:
   -D, --download        download instead of playing; episodes after the title
                         (N, N-M, N- or all) or asked for, e.g. kari -D frieren 1-12
   -w, --watchlist [NAME] add NAME to the watchlist, or open the watchlist
+  -W, --watch-order NAME  seasons, movies, OVAs and spin-offs in release order
   -f, --follow [NAME]   search NAME and follow it for news, or open the following list
   -n, --news            check followed anime for new seasons, movies, episodes
   -o, --output DIR      download folder (default: VLC's folder at /mnt/vlc on iSH)
@@ -1200,6 +1274,7 @@ Examples:
   kari
   kari frieren
   kari -w "dandadan"
+  kari -W "my hero academia"
   kari -d -e 5 "one piece"
   kari -c
 EOF
@@ -1209,7 +1284,7 @@ EOF
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 query="" start_ep="" do_continue="" download="" download_eps="" dl_dir="${KARI_DOWNLOAD_DIR:-}"
-want_watchlist="" want_follow="" want_news="" from_watchlist="" asked_follow=""
+want_watchlist="" want_order="" want_follow="" want_news="" from_watchlist="" asked_follow=""
 nargs=0 last_arg=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -1221,6 +1296,7 @@ while [ $# -gt 0 ]; do
         -p | --player) [ -n "$2" ] || die "-p needs a value"; player="$2"; shift ;;
         -D | --download) download=1 ;;
         -w | --watchlist) want_watchlist=1 ;;
+        -W | --watch-order) want_order=1 ;;
         -f | --follow) want_follow=1 ;;
         -n | --news) want_news=1 ;;
         -o | --output) [ -n "$2" ] || die "-o needs a folder"; dl_dir="$2"; shift ;;
@@ -1252,6 +1328,9 @@ fi
 
 if [ -n "$want_watchlist" ] && [ -n "$query" ]; then
     watchlist_add "$query"; exit 0
+elif [ -n "$want_order" ]; then
+    search_and_pick || exit 1
+    watch_order || exit 0
 elif [ -n "$want_follow" ]; then
     if [ -n "$query" ]; then follow_search "$query"; else following_menu; fi
     exit 0

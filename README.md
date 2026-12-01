@@ -50,6 +50,7 @@ kari -d one piece    # English dub
 kari -e 5 frieren    # start at episode 5
 kari -c              # continue watching (history)
 kari -w dandadan     # add to the watchlist (kari -w alone opens it)
+kari -W "my hero academia"  # watch order: seasons, movies, OVAs, spin-offs
 kari -f frieren      # follow an anime for news (kari -f alone opens the list)
 kari -n              # news about the anime you follow
 kari -D frieren 1-12 # download episodes 1-12 (see "Download for offline")
@@ -119,6 +120,22 @@ Number, letter, or an anime name to search (Enter quits):
 - **f, following:** when you start the last episode out, isekari asks whether to follow that anime. In this list, type a name to search and follow any anime (also ones you watched outside isekari), `a` adds one from your history, and `d2` stops following entry 2.
 - **n, news:** checks everything you follow in one request and lists only what's new: new episodes, new seasons, and movies, specials and OVAs. Unwatched seasons stay listed until you watch them or dismiss them. Movies and specials that already existed when you followed the anime don't count as news. If nothing changed, it says "Nothing new." isekari also checks once a day by itself, the first time you open the start menu.
 - **h:** your whole history, the same as `kari -c`.
+
+## Watch order
+
+`kari -W <anime>` searches the anime, then lists its whole franchise by release date: seasons, movies, OVAs, specials and spin-offs.
+
+```
+Watch order: My Hero Academia
+By release date. ✓ watched, ▶ started.
+ ✓ Season    My Hero Academia  (2016, 13 eps)  <- searched
+ ▶ Season    My Hero Academia Season 2  (2017, 25 eps, watched 7)
+   Season    My Hero Academia Season 3  (2018, 25 eps)
+   Movie     My Hero Academia: Two Heroes  (2018)
+   ...
+```
+
+Pick an entry to watch it. The order is the release order, which is usually the intended watch order. Recaps, crossovers and remakes are left out.
 
 ## How it works
 

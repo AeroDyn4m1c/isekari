@@ -128,14 +128,16 @@ Number, letter, or an anime name to search (Enter quits):
 ```
 Watch order: My Hero Academia
 By release date. ✓ watched, ▶ started.
- ✓ Season    My Hero Academia  (2016, 13 eps)  <- searched
- ▶ Season    My Hero Academia Season 2  (2017, 25 eps, watched 7)
-   Season    My Hero Academia Season 3  (2018, 25 eps)
-   Movie     My Hero Academia: Two Heroes  (2018)
+ 1. ✓ Season    My Hero Academia  (2016, 13 eps)  <- searched
+ 2. ▶ Season    My Hero Academia Season 2  (2017, 25 eps, watched 7)
+ 3.   OVA       Boku no Hero Academia: Sukue! Kyuujo Kunren!  (2017)
+ 4.   OVA       Boku no Hero Academia: Training of the Dead  (2017)
+ 5.   Season    My Hero Academia Season 3  (2018, 25 eps)
+ 6.   Movie     My Hero Academia: Two Heroes  (2018)
    ...
 ```
 
-Pick an entry to watch it. The order is the release order, which is usually the intended watch order. Recaps, crossovers and remakes are left out.
+The order is the release order, which is usually the intended watch order. Recaps, crossovers and remakes are left out.
 
 ## How it works
 

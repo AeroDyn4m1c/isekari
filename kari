@@ -306,6 +306,7 @@ prefetch() { # ID
         curl -sfL --connect-timeout 15 --speed-limit 10000 --speed-time 15 -A "$agent" -e "$_pref" \
             -w '%{stderr}%{exitcode} %{size_download} %{filename_effective}\n' "$@" >/dev/null 2>"$_wo" &
         _cp=$!
+        echo "$_cp" >"$_pd.curl"
         while :; do
             kill -0 "$_cp" 2>/dev/null && _alive=1 || _alive=""
             while read -r _rc _sz _f; do
@@ -335,9 +336,14 @@ prefetch() { # ID
     done
 }
 
+# Stops the prefetcher and the curl it may be running (which would otherwise
+# keep writing into the episode's folder while it is being deleted).
 stop_prefetch() {
     [ -n "$prefetch_pid" ] && kill "$prefetch_pid" 2>/dev/null
     prefetch_pid=""
+    for _c in "$www"/[0-9]*.curl; do
+        [ -e "$_c" ] && kill "$(cat "$_c")" 2>/dev/null
+    done
 }
 
 # Keep iSH running in the background while VLC plays (needs location permission).
@@ -421,10 +427,10 @@ prepare_local() {
     _id=$(date +%s)
     local_url="" local_sub=""
     load_variant || return 1
-    # drop older episodes' files
-    for _old in "$www"/[0-9]*.urls; do
-        [ -e "$_old" ] || continue
-        _b="${_old%.urls}"; rm -rf "$_b" "$_b.m3u8" "$_b.urls" "$_b.ref" "$_b.vtt" "$_b.wout"
+    # drop older episodes' files (a folder still being written to is retried
+    # next time; its downloader was stopped above)
+    for _old in "$www"/[0-9]*; do
+        [ -e "$_old" ] && rm -rf "$_old" 2>/dev/null
     done
     mkdir -p "$www/$_id"
     printf '%s' "$stream_ref" >"$www/$_id.ref"

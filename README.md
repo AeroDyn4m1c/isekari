@@ -118,7 +118,7 @@ Number, letter, or an anime name to search (Enter quits):
 - **Type a name** and press Enter to search, the same as `kari <name>`.
 - **w, the watchlist:** anime you want to watch. Type a name to add it, `d2` removes entry 2, and a number searches that entry as if you ran `kari <name>`, so you pick the season there. An entry leaves the watchlist once you start watching it.
 - **f, following:** when you start the last episode out, isekari asks whether to follow that anime. In this list, type a name to search and follow any anime (also ones you watched outside isekari), `a` adds one from your history, and `d2` stops following entry 2.
-- **n, news:** checks everything you follow in one request and lists only what's new: new episodes, new seasons, and movies, specials and OVAs. Unwatched seasons stay listed until you watch them or dismiss them. Movies and specials that already existed when you followed the anime don't count as news. If nothing changed, it says "Nothing new." isekari also checks once a day by itself, the first time you open the start menu.
+- **n, news:** checks everything you follow in one request and lists only what's new: new episodes, new seasons, and movies, specials and OVAs. Unwatched seasons stay listed until you watch them or dismiss them. Movies and specials that already existed when you followed the anime don't count as news. If nothing changed, it says "Nothing new." The start menu shows `News (15, 2 new!)` in green only for items you haven't opened News for yet; after that it's a plain `News (15)`. isekari also checks once a day by itself, the first time you open the start menu.
 - **h:** your whole history. A number continues that anime, and `d2` deletes entry 2 from the history.
 
 ## Watch order

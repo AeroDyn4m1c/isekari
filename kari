@@ -25,6 +25,7 @@ follow_file="$state_dir/following"      # anilist_id<TAB>title<TAB>checked (0|1)
 news_file="$state_dir/news"             # result of the last news check
 known_file="$state_dir/news_known"      # related anime ids not to report (seen or dismissed)
 news_day_file="$state_dir/news_day"     # date of the last automatic news check
+news_seen_file="$state_dir/news_seen"   # news items already shown in the News menu
 
 agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
 anilist_api="https://graphql.anilist.co"
@@ -656,8 +657,9 @@ start_menu() {
         fi
         hl w "Watchlist ($(count_lines "$watch_file"))"
         hl f "Following ($(count_lines "$follow_file"))"
-        _nn=$(count_lines "$news_file")
-        if [ "$_nn" -gt 0 ]; then printf '\033[1;36m%3s\033[0m \033[1;32mNews (%s new!)\033[0m\n' n "$_nn" >&2
+        _nn=$(count_lines "$news_file") _nu=$(unseen_news)
+        if [ "$_nu" -gt 0 ]; then printf '\033[1;36m%3s\033[0m \033[1;32mNews (%s, %s new!)\033[0m\n' n "$_nn" "$_nu" >&2
+        elif [ "$_nn" -gt 0 ]; then hl n "News ($_nn)"
         else hl n "News"; fi
         hl h "All history"
         _sm=$(prompt "Number, letter, or an anime name to search (Enter quits): ")
@@ -894,6 +896,19 @@ auto_news() {
 }
 
 # Returns 0 when something was picked to watch.
+# A news item is kind + anime + episodes out, so a new episode counts as new again.
+news_keys() {
+    [ -f "$news_file" ] && awk -F '\t' '{ print $1 ":" $2 ":" $4 }' "$news_file"
+}
+
+# How many news items haven't been shown in the News menu yet.
+seen_init() { [ -f "$news_seen_file" ] || { mkdir -p "$state_dir"; : >"$news_seen_file"; }; }
+
+unseen_news() {
+    seen_init
+    news_keys | awk 'FILENAME == ARGV[1] { s[$0] = 1; next } !($0 in s) { n++ } END { print n + 0 }' "$news_seen_file" -
+}
+
 news_menu() {
     [ -s "$follow_file" ] || { say "You're not following any anime yet (see f)."; return 1; }
     check_news || return 1
@@ -901,7 +916,13 @@ news_menu() {
         [ -s "$news_file" ] || { say "Nothing new."; return 1; }
         screen
         printf '\033[1;35mNews\033[0m\n' >&2
-        awk -F '\t' '{ printf "\033[1;36m%3d\033[0m %s\n", NR, $7 }' "$news_file" >&2
+        # items not seen before are marked; from now on they count as seen
+        seen_init
+        news_keys | awk 'FILENAME == ARGV[1] { s[$0] = 1; next } { print !($0 in s) }' "$news_seen_file" - 2>/dev/null |
+            paste - "$news_file" | awk -F '\t' '{
+                printf "\033[1;36m%3d\033[0m %s%s\n", NR, $8, ($1 == 1 ? "  \033[1;32mnew\033[0m" : "") }' >&2
+        { cat "$news_seen_file" 2>/dev/null; news_keys; } | sort -u >"$news_seen_file.tmp" &&
+            mv "$news_seen_file.tmp" "$news_seen_file"
         _in=$(prompt "Number to open (Enter goes back): ")
         case "$_in" in '' ) return 1 ;; *[!0-9]*) continue ;; esac
         _l=$(sed -n "${_in}p" "$news_file"); [ -n "$_l" ] || continue

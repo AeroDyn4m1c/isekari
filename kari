@@ -927,25 +927,19 @@ watch_order() {
                    [$items[] | select(.front) | select(.front as $i | $done | index($i) | not)]
                    | group_by(.front) | map({id: .[0].front, leaf: all(.leaf)}) end)}')
     done
-    _whist=$(cut -f1,3,4 "$hist_file" 2>/dev/null)
-    printf '\n\033[1;35mWatch order: %s\033[0m\n\033[2mBy release date. ✓ watched, ▶ started.\033[0m\n' "$title"
-    printf '%s' "$_wst" | jq -r --arg hist "$_whist" --argjson from "$anilist_id" '
-        ($hist | split("\n") | map(select(length > 0) | split("\t")
-            | {key: .[0], value: {w: (.[1] | tonumber? // 0), n: (.[2] | tonumber? // 0)}}) | from_entries) as $h
-        | def t: .title.english // .title.userPreferred // .title.romaji;
+    printf '\n\033[1;35mWatch order: %s\033[0m\n\033[2mBy release date.\033[0m\n' "$title"
+    printf '%s' "$_wst" | jq -r --argjson from "$anilist_id" '
+        def t: .title.english // .title.userPreferred // .title.romaji;
           def avail: if .nextAiringEpisode then .nextAiringEpisode.episode - 1 else (.episodes // 0) end;
           def tag: if .leaf then "Spin-off"
               else {TV: "Season", TV_SHORT: "Shorts", MOVIE: "Movie", OVA: "OVA", ONA: "ONA", SPECIAL: "Special"}[.format // ""] // "Other" end;
         [.all[]] | sort_by([.startDate.year // 9999, .startDate.month // 13, .startDate.day // 32])
         | to_entries[] | .key as $k | .value
-        | avail as $n | $h[.id | tostring] as $w
-        | (if $w == null then "  "
-           elif ($w.n > 0 and $w.w >= $w.n) or ($n > 0 and $w.w >= $n) then "\u001b[32m✓\u001b[0m "
-           else "\u001b[33m▶\u001b[0m " end) as $mark
+        | avail as $n
         | ([(if .startDate.year then "\(.startDate.year)" else "TBA" end)]
            + (if .status == "NOT_YET_RELEASED" then ["not out yet"] elif $n > 1 then ["\($n) eps"] else [] end)
-           + (if $w != null and ($mark | test("▶")) then ["watched \($w.w)"] else [] end)) as $info
-        | "\u001b[1;36m\($k + 1 | tostring | if length < 2 then " " + . else . end).\u001b[0m \($mark)\(tag | . + "        " | .[:9]) \(t)  \u001b[2m(\($info | join(", ")))\u001b[0m\(if .id == $from then "  \u001b[1;35m<- searched\u001b[0m" else "" end)"'
+           ) as $info
+        | "\u001b[1;36m\($k + 1 | tostring | if length < 2 then " " + . else . end).\u001b[0m \(tag | . + "        " | .[:9]) \(t)  \u001b[2m(\($info | join(", ")))\u001b[0m\(if .id == $from then "  \u001b[1;35m<- searched\u001b[0m" else "" end)"'
 }
 
 # ---------- after-play menu ----------

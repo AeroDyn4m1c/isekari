@@ -644,7 +644,7 @@ start_menu() {
             w | W) watchlist_menu && return ;;
             f | F) following_menu ;;
             n | N) news_menu && return ;;
-            h | H) continue_history && return ;;
+            h | H) history_menu && return ;;
             *[!0-9]*) ;;
             *)
                 if [ "$_sm" -ge 1 ] && [ "$_sm" -le "$_nr" ]; then
@@ -671,6 +671,35 @@ watchlist_add() {
 }
 
 # Returns 0 when an anime was picked to watch.
+# The whole history, from the start menu (h). Returns 0 when an anime was picked.
+history_menu() {
+    while :; do
+        screen
+        if [ -s "$hist_file" ]; then
+            printf '\033[1;35mHistory (%s):\033[0m\n' "$(count_lines "$hist_file")" >&2
+            awk -F '\t' '{
+                if ($4 + 0 > 0 && $3 + 0 >= $4 + 0) s = "finished"; else s = "next: ep " $3 + 1
+                printf "\033[1;36m%3d\033[0m %s - watched ep %s/%s (%s, %s)\n", NR, $6, $3, ($4 > 0 ? $4 : "?"), $5, s }' "$hist_file" >&2
+        else
+            printf '\033[1;35mHistory: empty.\033[0m\n' >&2
+        fi
+        _in=$(prompt "Number to continue, d+number to delete (d2), Enter goes back: ")
+        case "$_in" in
+            '') return 1 ;;
+            [dD][0-9]* | [dD]' '[0-9]*)
+                _i=$(printf '%s' "$_in" | tr -dc 0-9)
+                _l=$(sed -n "${_i}p" "$hist_file" 2>/dev/null)
+                [ -n "$_l" ] && { remove_line "$hist_file" "$_l"; say "Deleted $(printf '%s' "$_l" | cut -f6) from your history."; }
+                ;;
+            *[!0-9]*) ;;
+            *)
+                _l=$(sed -n "${_in}p" "$hist_file" 2>/dev/null)
+                [ -n "$_l" ] && { resume_entry "$_l"; return 0; }
+                ;;
+        esac
+    done
+}
+
 watchlist_menu() {
     while :; do
         screen

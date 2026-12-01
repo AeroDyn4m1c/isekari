@@ -240,7 +240,9 @@ start_server() { # DIR PORT LOG
 start_proxy() {
     [ -n "$proxy_ready" ] && return 0
     mkdir -p "$www"
-    rm -rf "$www"/[0-9]* "$www/cgi-bin"
+    stop_prefetch
+    clean_www
+    rm -rf "$www/cgi-bin" 2>/dev/null
     printf 'kari\n' >"$www/kari.txt"
     : >"$proxy_log"
     : >"$req_log"
@@ -336,13 +338,31 @@ prefetch() { # ID
     done
 }
 
+# Delete earlier episodes' files (call stop_prefetch first). A folder that
+# can't be deleted yet is retried once, then left for next time, silently.
+clean_www() {
+    for _try in 1 2; do
+        _left=""
+        for _old in "$www"/[0-9]*; do
+            [ -e "$_old" ] || continue
+            rm -rf "$_old" 2>/dev/null || _left=1
+        done
+        [ -z "$_left" ] && return 0
+        sleep 1
+    done
+    return 0
+}
+
 # Stops the prefetcher and the curl it may be running (which would otherwise
 # keep writing into the episode's folder while it is being deleted).
 stop_prefetch() {
     [ -n "$prefetch_pid" ] && kill "$prefetch_pid" 2>/dev/null
     prefetch_pid=""
     for _c in "$www"/[0-9]*.curl; do
-        [ -e "$_c" ] && kill "$(cat "$_c")" 2>/dev/null
+        [ -e "$_c" ] || continue
+        # the number may be from an earlier run: only stop it if it is still a curl
+        _cpid=$(cat "$_c" 2>/dev/null)
+        grep -q curl "/proc/$_cpid/cmdline" 2>/dev/null && kill "$_cpid" 2>/dev/null
     done
 }
 
@@ -427,11 +447,7 @@ prepare_local() {
     _id=$(date +%s)
     local_url="" local_sub=""
     load_variant || return 1
-    # drop older episodes' files (a folder still being written to is retried
-    # next time; its downloader was stopped above)
-    for _old in "$www"/[0-9]*; do
-        [ -e "$_old" ] && rm -rf "$_old" 2>/dev/null
-    done
+    clean_www
     mkdir -p "$www/$_id"
     printf '%s' "$stream_ref" >"$www/$_id.ref"
     : >"$www/$_id.urls"

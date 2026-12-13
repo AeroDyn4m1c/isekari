@@ -1,0 +1,498 @@
+//! maku: stream anime from the terminal and watch it in VLC or mpv.
+//! Successor of isekari (kari for iSH), itself a port of the anime part of
+//! kari by Dhairya (https://github.com/dhairya3391/kari, MIT).
+
+mod hls;
+mod http;
+mod proxy;
+mod source;
+mod ui;
+
+use http::Client;
+use source::Anime;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+use ui::{die, info, step};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Player {
+    /// iPad/iPhone: VLC through the local proxy, opened with a tappable link.
+    Ish,
+    Mpv,
+    Vlc,
+    /// Only print the stream details.
+    Link,
+}
+
+struct App {
+    client: Client,
+    mode: String,
+    quality: String,
+    sub_lang: String,
+    player: Player,
+    port: u16,
+    proxy: Option<proxy::Proxy>,
+    keepalive: bool,
+    anime: Option<Anime>,
+    ep: i64,
+}
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.is_empty())
+}
+
+fn home() -> PathBuf {
+    env("HOME").or_else(|| env("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn state_dir() -> PathBuf {
+    env("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/state")).join("maku")
+}
+
+fn cache_dir() -> PathBuf {
+    env("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")).join("maku")
+}
+
+fn is_ish() -> bool {
+    Command::new("uname")
+        .arg("-a")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("ish"))
+        .unwrap_or(false)
+}
+
+fn detect_player() -> Player {
+    match env("MAKU_PLAYER").map(|p| p.to_ascii_lowercase()).as_deref() {
+        Some("ish") => return Player::Ish,
+        Some("mpv") => return Player::Mpv,
+        Some("vlc") => return Player::Vlc,
+        Some("link") => return Player::Link,
+        _ => {}
+    }
+    if cfg!(target_os = "linux") && is_ish() {
+        Player::Ish
+    } else if ui::has("mpv") {
+        Player::Mpv
+    } else if ui::has("vlc") {
+        Player::Vlc
+    } else {
+        Player::Link
+    }
+}
+
+fn usage() {
+    println!(
+        "maku {VERSION} - stream anime in VLC or mpv from the terminal
+
+Usage: maku [options] [anime]
+
+Options:
+  -d, --dub             play the English dub
+  -e, --episode N       start at episode N
+  -q, --quality Q       best | worst | 1080 | 720 | 480 | 360
+  -s, --sub-lang LANG   subtitle language (default: English, \"none\" to disable)
+  -p, --player P        ish | mpv | vlc | link  (default: auto)
+  -V, --version         print the version
+  -h, --help            show this help
+
+Examples:
+  maku frieren
+  maku -d -e 5 one piece"
+    );
+}
+
+fn main() {
+    ui::init();
+    let mut args = std::env::args().skip(1);
+    let mut words: Vec<String> = Vec::new();
+    let mut start_ep: Option<i64> = None;
+    let mut app = App {
+        client: Client::new(),
+        mode: env("MAKU_MODE").unwrap_or_else(|| "sub".into()),
+        quality: env("MAKU_QUALITY").unwrap_or_else(|| "best".into()),
+        sub_lang: env("MAKU_SUB_LANG").unwrap_or_else(|| "English".into()),
+        player: Player::Link,
+        port: env("MAKU_PORT").and_then(|p| p.parse().ok()).unwrap_or(8642),
+        proxy: None,
+        keepalive: false,
+        anime: None,
+        ep: 1,
+    };
+    let mut player_opt: Option<String> = None;
+    while let Some(a) = args.next() {
+        let mut value = |name: &str| args.next().unwrap_or_else(|| die(&format!("{name} needs a value (see maku -h)")));
+        match a.as_str() {
+            "-d" | "--dub" => app.mode = "dub".into(),
+            "-e" | "--episode" => start_ep = Some(value("-e").parse().unwrap_or_else(|_| die("-e needs an episode number"))),
+            "-q" | "--quality" => app.quality = value("-q"),
+            "-s" | "--sub-lang" => app.sub_lang = value("-s"),
+            "-p" | "--player" => player_opt = Some(value("-p")),
+            "-V" | "--version" => {
+                println!("{VERSION}");
+                return;
+            }
+            "-h" | "--help" => {
+                usage();
+                return;
+            }
+            s if s.starts_with('-') && s.len() > 1 => die(&format!("Unknown option: {s} (see maku -h)")),
+            s => words.push(s.to_string()),
+        }
+    }
+    if let Some(p) = player_opt {
+        std::env::set_var("MAKU_PLAYER", p);
+    }
+    app.player = detect_player();
+
+    let query = words.join(" ");
+    if !search_and_pick(&mut app, &query) {
+        return;
+    }
+    match start_ep {
+        Some(e) => app.ep = e,
+        None => {
+            if !select_episode(&mut app) {
+                return;
+            }
+        }
+    }
+    play_and_pause(&mut app);
+    after_play_menu(&mut app);
+}
+
+/// Search (asking for a name when `query` is empty) and let the user pick a
+/// result. False when cancelled or nothing was found.
+fn search_and_pick(app: &mut App, query: &str) -> bool {
+    let q = if query.trim().is_empty() { ui::prompt("Search anime: ") } else { query.to_string() };
+    let q = q.trim();
+    if q.is_empty() {
+        return false;
+    }
+    info(&format!("Searching \"{q}\"..."));
+    let results = match source::search(&mut app.client, q) {
+        Ok(r) => r,
+        Err(e) => {
+            info(&e.to_string());
+            return false;
+        }
+    };
+    if results.is_empty() {
+        info(&format!("No results for \"{q}\"."));
+        return false;
+    }
+    let labels: Vec<String> = results.iter().map(|a| a.label.clone()).collect();
+    match ui::menu("Select anime: ", &labels) {
+        Some(i) => {
+            app.anime = Some(results[i].clone());
+            true
+        }
+        None => false,
+    }
+}
+
+fn ep_count(app: &App) -> i64 {
+    app.anime.as_ref().map(|a| a.episodes).unwrap_or(0)
+}
+
+fn title(app: &App) -> String {
+    app.anime.as_ref().map(|a| a.title.clone()).unwrap_or_default()
+}
+
+fn select_episode(app: &mut App) -> bool {
+    let n = ep_count(app);
+    let ep = if n <= 0 {
+        ui::prompt("Episode count unknown. Episode number: ").trim().parse().ok()
+    } else if n == 1 {
+        Some(1)
+    } else {
+        let items: Vec<String> = (1..=n).map(|i| format!("Episode {i}")).collect();
+        ui::menu(&format!("Episode (1-{n}): "), &items).map(|i| i as i64 + 1)
+    };
+    match ep {
+        Some(e) if e >= 1 => {
+            app.ep = e;
+            true
+        }
+        _ => false,
+    }
+}
+
+// ---------- history: anilist_id<TAB>mal_id<TAB>ep<TAB>ep_count<TAB>mode<TAB>title ----------
+
+fn update_history(app: &App) {
+    let Some(a) = &app.anime else { return };
+    let dir = state_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("history");
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let id = a.id.to_string();
+    let mut out = format!("{}\t{}\t{}\t{}\t{}\t{}\n", a.id, a.mal_id, app.ep, a.episodes, app.mode, a.title.replace(['\t', '\n'], " "));
+    for l in old.lines().filter(|l| l.split('\t').next() != Some(id.as_str()) && !l.is_empty()) {
+        out.push_str(l);
+        out.push('\n');
+    }
+    let tmp = dir.join("history.tmp");
+    if std::fs::write(&tmp, out).is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
+}
+
+// ---------- playback ----------
+
+fn play_episode(app: &mut App) -> bool {
+    let Some(a) = app.anime.clone() else { return false };
+    step(&format!("Fetching {} - episode {} ({})...", a.title, app.ep, app.mode));
+    let stream = match source::resolve(&mut app.client, a.mal_id, app.ep, &app.mode, &app.sub_lang) {
+        Ok(s) => s,
+        Err(e) => {
+            info(&e);
+            return false;
+        }
+    };
+    update_history(app);
+    let name = format!("{} - Episode {}", a.title, app.ep);
+    match app.player {
+        Player::Ish => return play_ish(app, &stream),
+        Player::Mpv => {
+            let mut c = Command::new("mpv");
+            c.arg(format!("--force-media-title={name}"))
+                .arg(format!("--referrer={}", stream.referer))
+                .arg(format!("--user-agent={}", http::AGENT));
+            if let Some(s) = &stream.sub_url {
+                c.arg(format!("--sub-file={s}"));
+            }
+            spawn_player(c.arg(&stream.url), "mpv");
+        }
+        Player::Vlc => {
+            let mut c = Command::new("vlc");
+            c.arg("--play-and-exit")
+                .arg(format!("--meta-title={name}"))
+                .arg(format!("--http-referrer={}", stream.referer))
+                .arg(format!("--http-user-agent={}", http::AGENT));
+            if let Some(s) = &stream.sub_url {
+                c.arg(format!("--sub-file={s}"));
+            }
+            spawn_player(c.arg(&stream.url), "vlc");
+        }
+        Player::Link => {
+            println!(
+                "Title:     {name} ({})\nStream:    {}\nReferer:   {}\nSubtitles: {}",
+                app.mode,
+                stream.url,
+                stream.referer,
+                stream.sub_url.as_deref().unwrap_or("none")
+            );
+        }
+    }
+    true
+}
+
+fn spawn_player(c: &mut Command, name: &str) {
+    if let Err(e) = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        info(&format!("Could not start {name}: {e}"));
+    }
+}
+
+/// iPad/iPhone: play through the local proxy and show a link that opens VLC.
+fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
+    if app.proxy.is_none() {
+        match proxy::Proxy::start(app.port, Some(cache_dir().join("proxy.log"))) {
+            Ok(p) => app.proxy = Some(p),
+            Err(e) => {
+                info(&format!("Local proxy failed to start: {e}"));
+                return false;
+            }
+        }
+    }
+    let proxy = app.proxy.as_mut().unwrap();
+    proxy.stop();
+    let id = proxy.new_id();
+
+    step("Loading playlist...");
+    let get = |c: &mut Client, url: &str| -> Result<String, String> {
+        c.get_ok(url, &[("Referer", &stream.referer)]).map(|r| r.text()).map_err(|e| format!("Could not fetch the playlist ({e})."))
+    };
+    let mut playlist_url = stream.url.clone();
+    let mut media = match get(&mut app.client, &playlist_url) {
+        Ok(m) => m,
+        Err(e) => {
+            info(&e);
+            return false;
+        }
+    };
+    if !media.contains("#EXTM3U") {
+        info("The stream did not return a playlist.");
+        return false;
+    }
+    if media.contains("#EXT-X-STREAM-INF") {
+        let Some(v) = hls::pick_variant(&media, &app.quality) else {
+            info("The playlist has no video variants.");
+            return false;
+        };
+        playlist_url = http::join(&playlist_url, &v);
+        media = match get(&mut app.client, &playlist_url) {
+            Ok(m) => m,
+            Err(e) => {
+                info(&e);
+                return false;
+            }
+        };
+    }
+    let (local, urls) = hls::rewrite(&media, &playlist_url, &proxy.segment_prefix(id));
+    if urls.is_empty() {
+        info("The playlist has no segments.");
+        return false;
+    }
+
+    let mut sub = None;
+    if let Some(s) = &stream.sub_url {
+        step("Loading subtitles...");
+        sub = app.client.get_ok(s, &[("Referer", &stream.referer)]).ok().map(|r| r.body);
+    }
+    let local_url = format!("{}/{id}.m3u8", proxy.base());
+    let local_sub = sub.as_ref().map(|_| format!("{}/{id}.vtt", proxy.base()));
+    proxy.play(id, local, urls.clone(), stream.referer.clone(), sub);
+
+    step("Buffering...");
+    let t = Instant::now();
+    if let Err(e) = proxy.wait_ready(id, 3, Duration::from_secs(120)) {
+        let host = urls[0].split('/').nth(2).unwrap_or("?").to_string();
+        info(&format!("Could not download the first video segments from {host}: {e}"));
+        info("Your network (Wi-Fi or internet provider) may be blocking it. Try another network.");
+        return false;
+    }
+    // fetch the first segment the way VLC will
+    let first = format!("{}1.ts", proxy.segment_prefix(id));
+    match Client::new().get(&first, &[]) {
+        Ok(r) if r.status == 200 && r.body.len() >= 1000 => {
+            step(&format!("Ready: first segment {} KB in {}s, buffering ahead in the background.", r.body.len() / 1024, t.elapsed().as_secs()));
+        }
+        Ok(r) => info(&format!("Warning: the local proxy answered HTTP {} with {} bytes. Try VLC anyway.", r.status, r.body.len())),
+        Err(e) => info(&format!("Warning: the local proxy test failed ({e}). Try VLC anyway.")),
+    }
+
+    if !app.keepalive {
+        app.keepalive = true;
+        start_keepalive();
+    }
+    let mut x = format!("vlc-x-callback://x-callback-url/stream?url={}", http::uri_encode(&local_url));
+    if let Some(s) = &local_sub {
+        x.push_str(&format!("&sub={}", http::uri_encode(s)));
+    }
+    eprintln!(
+        "\n\x1b]8;;{x}\x07\x1b[1;32m~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n~  Tap here to open in VLC  ~\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\x1b[0m\x1b]8;;\x07"
+    );
+    eprintln!(
+        "\x1b[2m{} - Episode {}/{} ({})\nKeep iSH open in the background while you watch.\x1b[0m",
+        title(app),
+        app.ep,
+        ep_count(app),
+        app.mode
+    );
+    // the menu takes over the screen, so wait here or the link above gets hidden
+    ui::pause("After opening VLC, come back and press Enter for the menu.");
+    true
+}
+
+/// Keep iSH running in the background while VLC plays: reading the location
+/// device does that (it needs location permission for iSH).
+fn start_keepalive() {
+    if env("MAKU_NO_KEEPALIVE").is_some() {
+        return;
+    }
+    let path = std::path::Path::new("/dev/location");
+    if !path.exists() {
+        info("Warning: /dev/location not found, iSH may pause when VLC is open. Update iSH.");
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        use std::io::Read;
+        let mut f = match std::fs::File::open("/dev/location") {
+            Ok(f) => f,
+            Err(_) => {
+                let _ = tx.send(());
+                return;
+            }
+        };
+        let mut buf = [0u8; 4096];
+        loop {
+            match f.read(&mut buf) {
+                Ok(0) | Err(_) => {
+                    let _ = tx.send(());
+                    return;
+                }
+                Ok(_) => {}
+            }
+        }
+    });
+    if rx.recv_timeout(Duration::from_secs(1)).is_ok() {
+        info("Warning: iSH can't stay awake in the background (location access denied).");
+        info("Fix: iOS Settings > iSH > Location > Always (or While Using), then run maku again.");
+    }
+}
+
+/// Play, and when it fails keep the error visible until Enter is pressed.
+fn play_and_pause(app: &mut App) {
+    if !play_episode(app) {
+        ui::pause("Press Enter for the menu.");
+    }
+}
+
+fn after_play_menu(app: &mut App) {
+    loop {
+        let n = ep_count(app);
+        let mut opts: Vec<(&str, String)> = Vec::new();
+        if n <= 0 || app.ep < n {
+            opts.push(("next", "next episode".into()));
+        }
+        opts.push(("replay", format!("replay episode {}", app.ep)));
+        if app.ep > 1 {
+            opts.push(("previous", "previous episode".into()));
+        }
+        opts.push(("select", "select episode".into()));
+        opts.push(("mode", format!("switch to {}", if app.mode == "sub" { "dub" } else { "sub" })));
+        opts.push(("quality", format!("change quality (now: {})", app.quality)));
+        opts.push(("search", "search another anime".into()));
+        opts.push(("quit", "quit".into()));
+        let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
+        let prompt = format!("Playing ep {}/{} of {} ({}): ", app.ep, n, title(app), app.mode);
+        let Some(i) = ui::menu(&prompt, &labels) else { break };
+        match opts[i].0 {
+            "next" => app.ep += 1,
+            "replay" => {}
+            "previous" => app.ep -= 1,
+            "select" => {
+                if !select_episode(app) {
+                    continue;
+                }
+            }
+            "mode" => app.mode = if app.mode == "sub" { "dub".into() } else { "sub".into() },
+            "quality" => {
+                let q = ["best", "1080", "720", "480", "360", "worst"];
+                let labels: Vec<String> = q.iter().map(|q| if q.parse::<u32>().is_ok() { format!("{q}p") } else { q.to_string() }).collect();
+                app.quality = ui::menu("Quality: ", &labels).map(|i| q[i].to_string()).unwrap_or_else(|| "best".into());
+            }
+            "search" => {
+                let prev = app.anime.clone();
+                if !search_and_pick(app, "") {
+                    app.anime = prev;
+                    ui::pause("Press Enter for the menu.");
+                    continue;
+                }
+                if !select_episode(app) {
+                    continue;
+                }
+            }
+            _ => break,
+        }
+        ui::clear();
+        play_and_pause(app);
+    }
+    if let Some(p) = &app.proxy {
+        p.stop();
+    }
+}

@@ -4,18 +4,23 @@
 
 mod hls;
 mod http;
+mod menus;
+mod news;
+mod order;
 mod proxy;
 mod source;
+mod state;
 mod ui;
+mod update;
 
 use http::Client;
 use source::Anime;
-use std::path::PathBuf;
+use std::collections::HashSet;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use ui::{die, info, step};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Player {
@@ -27,33 +32,25 @@ enum Player {
     Link,
 }
 
-struct App {
-    client: Client,
-    mode: String,
+pub struct App {
+    pub client: Client,
+    pub mode: String,
     quality: String,
     sub_lang: String,
     player: Player,
     port: u16,
     proxy: Option<proxy::Proxy>,
     keepalive: bool,
-    anime: Option<Anime>,
-    ep: i64,
+    pub anime: Option<Anime>,
+    pub ep: i64,
+    /// The watchlist entry being started (removed once it plays).
+    pub from_watchlist: Option<String>,
+    /// Anime already asked about following in this session.
+    pub asked_follow: HashSet<i64>,
 }
 
 fn env(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.is_empty())
-}
-
-fn home() -> PathBuf {
-    env("HOME").or_else(|| env("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
-}
-
-fn state_dir() -> PathBuf {
-    env("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/state")).join("maku")
-}
-
-fn cache_dir() -> PathBuf {
-    env("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")).join("maku")
 }
 
 fn is_ish() -> bool {
@@ -89,18 +86,32 @@ fn usage() {
 
 Usage: maku [options] [anime]
 
+With no anime, maku opens the start menu: continue watching, watchlist,
+following, news and history, or type a name to search.
+
 Options:
-  -d, --dub             play the English dub
-  -e, --episode N       start at episode N
-  -q, --quality Q       best | worst | 1080 | 720 | 480 | 360
-  -s, --sub-lang LANG   subtitle language (default: English, \"none\" to disable)
-  -p, --player P        ish | mpv | vlc | link  (default: auto)
-  -V, --version         print the version
-  -h, --help            show this help
+  -c, --continue          continue watching from history
+  -d, --dub               play the English dub
+  -e, --episode N         start at episode N
+  -q, --quality Q         best | worst | 1080 | 720 | 480 | 360
+  -s, --sub-lang LANG     subtitle language (default: English, \"none\" to disable)
+  -p, --player P          ish | mpv | vlc | link  (default: auto)
+  -w, --watchlist [NAME]  add NAME to the watchlist, or open the watchlist
+  -f, --follow [NAME]     search NAME and follow it for news, or open the following list
+  -n, --news              check followed anime for new seasons, movies, episodes
+  -W, --watch-order NAME  seasons, movies, OVAs and spin-offs in release order
+      --delete-history    clear the watch history
+  -u, --update            update maku to the newest version
+  -U, --update-test       install the newest test version (-u goes back)
+  -V, --version           print the version
+  -h, --help              show this help
 
 Examples:
+  maku
   maku frieren
-  maku -d -e 5 one piece"
+  maku -d -e 5 one piece
+  maku -W \"my hero academia\"
+  maku -w dandadan"
     );
 }
 
@@ -120,12 +131,27 @@ fn main() {
         keepalive: false,
         anime: None,
         ep: 1,
+        from_watchlist: None,
+        asked_follow: HashSet::new(),
     };
+    let (mut want_continue, mut want_watchlist, mut want_follow, mut want_news, mut want_order) = (false, false, false, false, false);
     let mut player_opt: Option<String> = None;
     while let Some(a) = args.next() {
         let mut value = |name: &str| args.next().unwrap_or_else(|| die(&format!("{name} needs a value (see maku -h)")));
         match a.as_str() {
             "-d" | "--dub" => app.mode = "dub".into(),
+            "-c" | "--continue" => want_continue = true,
+            "-w" | "--watchlist" => want_watchlist = true,
+            "-f" | "--follow" => want_follow = true,
+            "-n" | "--news" => want_news = true,
+            "-W" | "--watch-order" => want_order = true,
+            "-u" | "--update" => update::run(false),
+            "-U" | "--update-test" => update::run(true),
+            "--delete-history" => {
+                state::write("history", &[]);
+                info("History deleted.");
+                return;
+            }
             "-e" | "--episode" => start_ep = Some(value("-e").parse().unwrap_or_else(|_| die("-e needs an episode number"))),
             "-q" | "--quality" => app.quality = value("-q"),
             "-s" | "--sub-lang" => app.sub_lang = value("-s"),
@@ -146,18 +172,47 @@ fn main() {
         std::env::set_var("MAKU_PLAYER", p);
     }
     app.player = detect_player();
+    state::import_kari();
 
     let query = words.join(" ");
-    if !search_and_pick(&mut app, &query) {
+    let picked = if want_watchlist && !query.is_empty() {
+        menus::watchlist_add(&query);
         return;
-    }
-    match start_ep {
-        Some(e) => app.ep = e,
-        None => {
-            if !select_episode(&mut app) {
-                return;
+    } else if want_watchlist {
+        menus::watchlist(&mut app)
+    } else if want_follow {
+        if query.is_empty() {
+            menus::following(&mut app);
+        } else {
+            menus::follow_search(&mut app, &query);
+        }
+        return;
+    } else if want_order {
+        if search_and_pick(&mut app, &query) {
+            let a = app.anime.clone().unwrap();
+            if let Err(e) = order::show(&mut app.client, a.id, &a.title) {
+                die(&e);
             }
         }
+        return;
+    } else if want_news {
+        menus::news_menu(&mut app)
+    } else if want_continue {
+        menus::continue_picker(&mut app)
+    } else if query.is_empty() && start_ep.is_none() {
+        menus::start(&mut app)
+    } else {
+        search_and_pick(&mut app, &query)
+            && match start_ep {
+                Some(e) => {
+                    app.ep = e;
+                    true
+                }
+                None => select_episode(&mut app),
+            }
+    };
+    if !picked {
+        return;
     }
     play_and_pause(&mut app);
     after_play_menu(&mut app);
@@ -165,7 +220,7 @@ fn main() {
 
 /// Search (asking for a name when `query` is empty) and let the user pick a
 /// result. False when cancelled or nothing was found.
-fn search_and_pick(app: &mut App, query: &str) -> bool {
+pub fn search_and_pick(app: &mut App, query: &str) -> bool {
     let q = if query.trim().is_empty() { ui::prompt("Search anime: ") } else { query.to_string() };
     let q = q.trim();
     if q.is_empty() {
@@ -175,12 +230,12 @@ fn search_and_pick(app: &mut App, query: &str) -> bool {
     let results = match source::search(&mut app.client, q) {
         Ok(r) => r,
         Err(e) => {
-            info(&e.to_string());
+            state::say(&e.to_string());
             return false;
         }
     };
     if results.is_empty() {
-        info(&format!("No results for \"{q}\"."));
+        state::say(&format!("No results for \"{q}\"."));
         return false;
     }
     let labels: Vec<String> = results.iter().map(|a| a.label.clone()).collect();
@@ -201,7 +256,7 @@ fn title(app: &App) -> String {
     app.anime.as_ref().map(|a| a.title.clone()).unwrap_or_default()
 }
 
-fn select_episode(app: &mut App) -> bool {
+pub fn select_episode(app: &mut App) -> bool {
     let n = ep_count(app);
     let ep = if n <= 0 {
         ui::prompt("Episode count unknown. Episode number: ").trim().parse().ok()
@@ -220,24 +275,9 @@ fn select_episode(app: &mut App) -> bool {
     }
 }
 
-// ---------- history: anilist_id<TAB>mal_id<TAB>ep<TAB>ep_count<TAB>mode<TAB>title ----------
-
 fn update_history(app: &App) {
     let Some(a) = &app.anime else { return };
-    let dir = state_dir();
-    let _ = std::fs::create_dir_all(&dir);
-    let file = dir.join("history");
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
-    let id = a.id.to_string();
-    let mut out = format!("{}\t{}\t{}\t{}\t{}\t{}\n", a.id, a.mal_id, app.ep, a.episodes, app.mode, a.title.replace(['\t', '\n'], " "));
-    for l in old.lines().filter(|l| l.split('\t').next() != Some(id.as_str()) && !l.is_empty()) {
-        out.push_str(l);
-        out.push('\n');
-    }
-    let tmp = dir.join("history.tmp");
-    if std::fs::write(&tmp, out).is_ok() {
-        let _ = std::fs::rename(&tmp, &file);
-    }
+    state::record(&state::Entry { id: a.id, mal_id: a.mal_id, ep: app.ep, count: a.episodes, mode: app.mode.clone(), title: a.title.clone() });
 }
 
 // ---------- playback ----------
@@ -253,6 +293,7 @@ fn play_episode(app: &mut App) -> bool {
         }
     };
     update_history(app);
+    menus::watchlist_started(app);
     let name = format!("{} - Episode {}", a.title, app.ep);
     match app.player {
         Player::Ish => return play_ish(app, &stream),
@@ -299,7 +340,7 @@ fn spawn_player(c: &mut Command, name: &str) {
 /// iPad/iPhone: play through the local proxy and show a link that opens VLC.
 fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
     if app.proxy.is_none() {
-        match proxy::Proxy::start(app.port, Some(cache_dir().join("proxy.log"))) {
+        match proxy::Proxy::start(app.port, Some(state::cache_dir().join("proxy.log"))) {
             Ok(p) => app.proxy = Some(p),
             Err(e) => {
                 info(&format!("Local proxy failed to start: {e}"));
@@ -437,7 +478,9 @@ fn start_keepalive() {
 
 /// Play, and when it fails keep the error visible until Enter is pressed.
 fn play_and_pause(app: &mut App) {
-    if !play_episode(app) {
+    if play_episode(app) {
+        menus::offer_follow(app);
+    } else {
         ui::pause("Press Enter for the menu.");
     }
 }
@@ -457,6 +500,7 @@ fn after_play_menu(app: &mut App) {
         opts.push(("mode", format!("switch to {}", if app.mode == "sub" { "dub" } else { "sub" })));
         opts.push(("quality", format!("change quality (now: {})", app.quality)));
         opts.push(("search", "search another anime".into()));
+        opts.push(("start", "start menu (watchlist, news...)".into()));
         opts.push(("quit", "quit".into()));
         let labels: Vec<String> = opts.iter().map(|o| o.1.clone()).collect();
         let prompt = format!("Playing ep {}/{} of {} ({}): ", app.ep, n, title(app), app.mode);
@@ -485,6 +529,11 @@ fn after_play_menu(app: &mut App) {
                 }
                 if !select_episode(app) {
                     continue;
+                }
+            }
+            "start" => {
+                if !menus::start(app) {
+                    break;
                 }
             }
             _ => break,

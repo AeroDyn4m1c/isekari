@@ -1,25 +1,31 @@
 # maku
 
-The Rust successor of isekari (kari for iSH). Work in progress: **stage 1** of 3.
+The Rust successor of isekari (kari for iSH). Work in progress: **stage 2** of 3.
 
 The command is `maku`. It's based on [kari](https://github.com/dhairya3391/kari) by Dhairya (MIT), whose provider logic and Megaplay keys it ports.
 
-## Stage 1 (3.0.0-alpha.1)
+## What works (3.0.0-alpha.2)
 
+- `maku` on its own opens the **start menu**: continue watching (a number), watchlist (w), following (f), news (n), history (h), or type a name to search. Enter quits.
 - `maku <anime>`: search AniList, pick the season and episode, play.
+- `maku -c` continue from history, `-w [NAME]` watchlist, `-f [NAME]` follow, `-n` news, `-W NAME` watch order, `--delete-history`.
+- `maku -u` updates to the newest stable maku, `maku -U` to the newest test version.
 - iPad/iPhone (iSH): VLC through a local proxy built into maku (segments are kept in memory), opened with a tappable link.
 - Computers: mpv or VLC directly; `-p link` only prints the stream.
-- After each episode: next, replay, previous, select, sub/dub, quality, search, quit.
-- History is written to `~/.local/state/maku/history` (same format as kari).
+- After each episode: next, replay, previous, select, sub/dub, quality, search, start menu, quit.
+- The first time maku starts, it **copies** kari's history, watchlist, following list and news state (kari keeps working).
+- Saved data is in `~/.local/state/maku/`, in the same formats as kari.
 
-Not yet: start menu, watchlist, following, news, watch order, downloads, `-c`, updating, moving kari's data over. kari keeps working meanwhile.
+Not yet (stage 3): downloads.
 
 ## Try it on iSH
 
 ```
-curl -sL https://github.com/AeroDyn4m1c/isekari/releases/download/maku-3.0.0-alpha.1/maku-ish -o /usr/local/bin/maku && chmod +x /usr/local/bin/maku
+curl -sL https://github.com/AeroDyn4m1c/isekari/releases/download/maku-3.0.0-alpha.2/maku-ish -o /usr/local/bin/maku && chmod +x /usr/local/bin/maku
 maku frieren
 ```
+
+After that, `maku -U` installs newer test versions.
 
 ## Build
 

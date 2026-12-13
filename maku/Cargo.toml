@@ -1,6 +1,6 @@
 [package]
 name = "maku"
-version = "3.0.0-alpha.3"
+version = "3.0.0-alpha.4"
 edition = "2021"
 description = "Stream anime from the terminal and watch it in VLC or mpv (iPad/iSH, Windows, macOS, Linux)"
 license = "MIT"

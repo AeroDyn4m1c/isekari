@@ -2,6 +2,7 @@
 //! Successor of isekari (kari for iSH), itself a port of the anime part of
 //! kari by Dhairya (https://github.com/dhairya3391/kari, MIT).
 
+mod download;
 mod hls;
 mod http;
 mod menus;
@@ -23,7 +24,7 @@ use ui::{die, info, step};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Player {
+pub enum Player {
     /// iPad/iPhone: VLC through the local proxy, opened with a tappable link.
     Ish,
     Mpv,
@@ -35,9 +36,9 @@ enum Player {
 pub struct App {
     pub client: Client,
     pub mode: String,
-    quality: String,
-    sub_lang: String,
-    player: Player,
+    pub quality: String,
+    pub sub_lang: String,
+    pub player: Player,
     port: u16,
     proxy: Option<proxy::Proxy>,
     keepalive: bool,
@@ -91,6 +92,9 @@ following, news and history, or type a name to search.
 
 Options:
   -c, --continue          continue watching from history
+  -D, --download          download instead of playing; episodes after the anime
+                          (N, N-M, N- or all) or asked for: maku -D frieren 1-12
+  -o, --output DIR        download folder (default: VLC's folder /mnt/vlc on iSH)
   -d, --dub               play the English dub
   -e, --episode N         start at episode N
   -q, --quality Q         best | worst | 1080 | 720 | 480 | 360
@@ -135,12 +139,16 @@ fn main() {
         asked_follow: HashSet::new(),
     };
     let (mut want_continue, mut want_watchlist, mut want_follow, mut want_news, mut want_order) = (false, false, false, false, false);
+    let mut want_download = false;
+    let mut dl_dir: Option<std::path::PathBuf> = None;
     let mut player_opt: Option<String> = None;
     while let Some(a) = args.next() {
         let mut value = |name: &str| args.next().unwrap_or_else(|| die(&format!("{name} needs a value (see maku -h)")));
         match a.as_str() {
             "-d" | "--dub" => app.mode = "dub".into(),
             "-c" | "--continue" => want_continue = true,
+            "-D" | "--download" => want_download = true,
+            "-o" | "--output" => dl_dir = Some(value("-o").into()),
             "-w" | "--watchlist" => want_watchlist = true,
             "-f" | "--follow" => want_follow = true,
             "-n" | "--news" => want_news = true,
@@ -174,6 +182,10 @@ fn main() {
     app.player = detect_player();
     state::import_kari();
 
+    if want_download {
+        download(&mut app, &words, want_continue, dl_dir);
+        return;
+    }
     let query = words.join(" ");
     let picked = if want_watchlist && !query.is_empty() {
         menus::watchlist_add(&query);
@@ -216,6 +228,35 @@ fn main() {
     }
     play_and_pause(&mut app);
     after_play_menu(&mut app);
+}
+
+/// maku -D ANIME [EPISODES], or maku -c -D [EPISODES]: the episodes are the
+/// last word; a title on its own, even a number like "86", is searched.
+fn download(app: &mut App, words: &[String], from_history: bool, dir: Option<std::path::PathBuf>) {
+    let mut words = words.to_vec();
+    let mut spec = String::new();
+    if from_history {
+        spec = words.join(" ");
+        words.clear();
+    } else if words.len() >= 2 && download::is_spec(words.last().unwrap()) {
+        spec = words.pop().unwrap();
+    }
+    let picked = if from_history { menus::continue_picker(app) } else { search_and_pick(app, &words.join(" ")) };
+    if !picked {
+        return;
+    }
+    if spec.trim().is_empty() {
+        let n = ep_count(app);
+        let r = if n > 0 { format!("1-{n}") } else { "?".into() };
+        spec = ui::prompt(&format!("Episodes to download ({r}; e.g. 3, 1-12, 5- or all): "));
+        if spec.trim().is_empty() {
+            return;
+        }
+    }
+    let dir = dir.unwrap_or_else(|| download::default_dir(app.player));
+    if !download::run(app, &spec, &dir) {
+        std::process::exit(1);
+    }
 }
 
 /// Search (asking for a name when `query` is empty) and let the user pick a
@@ -337,6 +378,25 @@ fn spawn_player(c: &mut Command, name: &str) {
     }
 }
 
+/// Fetch the media playlist of a stream in the chosen quality: (text, its URL).
+pub fn load_media(c: &mut Client, stream: &source::Stream, quality: &str) -> Result<(String, String), String> {
+    step("Loading playlist...");
+    let mut get = |url: &str| -> Result<String, String> {
+        c.get_ok(url, &[("Referer", &stream.referer)]).map(|r| r.text()).map_err(|e| format!("Could not fetch the playlist ({e})."))
+    };
+    let mut url = stream.url.clone();
+    let mut media = get(&url)?;
+    if !media.contains("#EXTM3U") {
+        return Err("The stream did not return a playlist.".into());
+    }
+    if media.contains("#EXT-X-STREAM-INF") {
+        let v = hls::pick_variant(&media, quality).ok_or("The playlist has no video variants.")?;
+        url = http::join(&url, &v);
+        media = get(&url)?;
+    }
+    Ok((media, url))
+}
+
 /// iPad/iPhone: play through the local proxy and show a link that opens VLC.
 fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
     if app.proxy.is_none() {
@@ -352,36 +412,13 @@ fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
     proxy.stop();
     let id = proxy.new_id();
 
-    step("Loading playlist...");
-    let get = |c: &mut Client, url: &str| -> Result<String, String> {
-        c.get_ok(url, &[("Referer", &stream.referer)]).map(|r| r.text()).map_err(|e| format!("Could not fetch the playlist ({e})."))
-    };
-    let mut playlist_url = stream.url.clone();
-    let mut media = match get(&mut app.client, &playlist_url) {
+    let (media, playlist_url) = match load_media(&mut app.client, stream, &app.quality) {
         Ok(m) => m,
         Err(e) => {
             info(&e);
             return false;
         }
     };
-    if !media.contains("#EXTM3U") {
-        info("The stream did not return a playlist.");
-        return false;
-    }
-    if media.contains("#EXT-X-STREAM-INF") {
-        let Some(v) = hls::pick_variant(&media, &app.quality) else {
-            info("The playlist has no video variants.");
-            return false;
-        };
-        playlist_url = http::join(&playlist_url, &v);
-        media = match get(&mut app.client, &playlist_url) {
-            Ok(m) => m,
-            Err(e) => {
-                info(&e);
-                return false;
-            }
-        };
-    }
     let (local, urls) = hls::rewrite(&media, &playlist_url, &proxy.segment_prefix(id));
     if urls.is_empty() {
         info("The playlist has no segments.");
@@ -440,7 +477,7 @@ fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
 
 /// Keep iSH running in the background while VLC plays: reading the location
 /// device does that (it needs location permission for iSH).
-fn start_keepalive() {
+pub fn start_keepalive() {
     if env("MAKU_NO_KEEPALIVE").is_some() {
         return;
     }

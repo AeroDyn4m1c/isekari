@@ -79,6 +79,11 @@ pub fn rewrite(media: &str, playlist_url: &str, proxy: &str) -> (String, Vec<Str
     (out, urls)
 }
 
+/// The absolute URLs of a media playlist's segments.
+pub fn segments(media: &str, playlist_url: &str) -> Vec<String> {
+    media.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| join(playlist_url, l)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +97,11 @@ mod tests {
         assert_eq!(pick_variant(MASTER, "720").unwrap(), "720/index.m3u8");
         assert_eq!(pick_variant(MASTER, "480").unwrap(), "1080/index.m3u8");
         assert_eq!(pick_variant("#EXTM3U\n#EXTINF:4,\na.ts\n", "best"), None);
+    }
+
+    #[test]
+    fn segment_list() {
+        assert_eq!(segments("#EXTM3U\n#EXTINF:4,\na.ts\n\n#EXTINF:4,\n/b.ts\n", "https://h/x/i.m3u8"), ["https://h/x/a.ts", "https://h/b.ts"]);
     }
 
     #[test]

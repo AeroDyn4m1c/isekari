@@ -1,5 +1,7 @@
 # maku
 
+**English** | [Español](README.es.md)
+
 Stream anime from the terminal on your **iPad / iPhone** and watch it in **VLC**, or on **Linux** in mpv or VLC. No Mac, no browser, nothing to download unless you want to.
 
 *maku* (幕) is the curtain of a theater, or one act of a play: the curtain rises when an episode starts. It's the successor of isekari, rewritten in Rust, and it's based on the anime part of [kari](https://github.com/dhairya3391/kari) by Dhairya.

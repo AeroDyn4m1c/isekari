@@ -1,0 +1,219 @@
+# maku
+
+[English](README.md) | **Español**
+
+Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, o en **Linux** con mpv o VLC. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
+
+*maku* (幕) es el telón de un teatro, o un acto de una obra: el telón se levanta cuando empieza un episodio. Es el sucesor de isekari, reescrito en Rust, y está basado en la parte de anime de [kari](https://github.com/dhairya3391/kari), de Dhairya.
+
+```
+$ maku frieren
+Select anime: Frieren: Beyond Journey's End  (TV, 2023) [28 eps]
+Episode (1-28): Episode 1
+Ready: first segment 790 KB in 0.4s, buffering ahead in the background.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~  Tap here to open in VLC  ~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+```
+
+Los mensajes de maku están en inglés; aquí abajo se explica qué significa cada cosa.
+
+## Qué necesitas
+
+**iPad / iPhone:**
+- **iSH Shell** (gratis, App Store)
+- **VLC for Mobile** (gratis, App Store)
+
+**Linux (64 bits):** **mpv** o **VLC**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
+
+Windows, macOS y Android llegarán más adelante.
+
+## Instalación
+
+**iPad / iPhone:** abre iSH y pega esto:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | sh
+```
+
+**Linux:**
+
+```sh
+curl -sL https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | sh
+```
+
+El instalador descarga el programa maku adecuado para tu dispositivo en `/usr/local/bin` (o en `~/.local/bin` si no se puede escribir ahí) y, en iSH, instala `fzf` para los menús. maku es un único archivo y no necesita nada más.
+
+**Actualizar:** `maku -u`.
+
+**¿Usabas isekari (kari)?** La primera vez que se abre, maku copia tu historial, tu lista de pendientes, las series que sigues y el estado de las noticias de kari, así que no pierdes nada.
+
+## Uso
+
+```sh
+maku                 # menú de inicio (ver más abajo)
+maku frieren         # buscar directamente
+maku -d one piece    # doblaje en inglés
+maku -e 5 frieren    # empezar en el episodio 5
+maku -c              # seguir viendo (historial)
+maku -w dandadan     # añadir a la lista de pendientes (maku -w sin nombre la abre)
+maku -W "my hero academia"  # orden para verla: temporadas, películas, OVAs, spin-offs
+maku -f frieren      # seguir un anime para recibir noticias (maku -f sin nombre abre la lista)
+maku -n              # noticias de los animes que sigues
+maku -D frieren 1-12 # descargar los episodios 1-12 (ver "Descargar para ver sin conexión")
+maku -u              # actualizar maku
+maku -h              # todas las opciones
+```
+
+En el iPad / iPhone:
+
+1. Elige el anime y el episodio. Escribe para filtrar y luego toca la opción o pulsa Enter.
+2. Espera a que aparezca **"Ready: first segment ..."** (listo). maku comprueba que el vídeo llega de verdad antes de mostrar el enlace.
+3. **Toca el recuadro verde "Tap here to open in VLC"** (toca aquí para abrir en VLC). VLC se abre y empieza a reproducir, con subtítulos en inglés si es la versión subtitulada.
+4. Cuando termines, vuelve a iSH, pulsa **Enter** y elige una opción: **next** (siguiente), **replay** (repetir), **previous** (anterior), **select** (elegir episodio), **switch to dub/sub** (cambiar a doblado/subtitulado), **quality** (calidad), **search** (buscar otro anime), **start menu** (menú de inicio) o **quit** (salir).
+
+En Linux el episodio se abre directamente en mpv (o VLC), y el mismo menú aparece en la terminal.
+
+### La primera vez en iPad / iPhone: permite el acceso a la ubicación
+
+La primera vez que reproduzcas algo, iOS pregunta si **iSH** puede usar tu ubicación. Elige **Permitir al usar la app** (o **Siempre**).
+
+maku no usa tu ubicación. Leerla es el truco habitual para que iSH siga funcionando en segundo plano, y iSH tiene que seguir funcionando mientras ves el episodio (ver "Cómo funciona"). Si dices que no, la reproducción se para a los pocos segundos de tener VLC delante.
+
+## Menú de inicio, pendientes y noticias
+
+`maku` sin nada más abre el menú de inicio:
+
+```
+maku 3.0.0
+  1 JUJUTSU KAISEN - next: ep 7/24 (sub)
+  2 ONE PIECE - next: ep 1101/1179 (sub)
+  w Watchlist (3)
+  f Following (4)
+  n News (15, 2 new!)
+  h All history
+Number, letter, or an anime name to search (Enter quits):
+```
+
+- **Un número** reproduce el siguiente episodio de ese anime. La lista muestra los 5 más recientes que no has terminado.
+- **Escribe un nombre** y pulsa Enter para buscar, igual que `maku <nombre>`.
+- **w, Watchlist (pendientes):** animes que quieres ver. Escribe un nombre para añadirlo, `d2` borra la entrada 2, y un número busca esa entrada como si escribieras `maku <nombre>`, así que ahí eliges la temporada. Un anime sale de la lista en cuanto empiezas a verlo.
+- **f, Following (siguiendo):** cuando empiezas el último episodio disponible, maku pregunta si quieres seguir ese anime. En esta lista, escribe un nombre para buscar y seguir cualquier anime (también los que viste en otro sitio), `a` añade uno de tu historial y `d2` deja de seguir la entrada 2.
+- **n, News (noticias):** revisa todo lo que sigues de una vez y muestra solo lo nuevo: episodios nuevos, temporadas nuevas, y películas, especiales y OVAs. Las temporadas que no has visto siguen en la lista hasta que las veas o las descartes. Las películas y especiales que ya existían cuando empezaste a seguir el anime no cuentan como noticia. Si no hay nada, dice "Nothing new." (nada nuevo). El menú de inicio muestra `News (15, 2 new!)` en verde solo para lo que todavía no has visto en Noticias. maku también lo revisa solo una vez al día, la primera vez que abres el menú de inicio.
+- **h, All history (historial):** todo tu historial. Un número sigue con ese anime, y `d2` borra la entrada 2 del historial.
+
+## Orden para ver una serie
+
+`maku -W <anime>` busca el anime y muestra toda la franquicia por fecha de estreno: temporadas, películas, OVAs, especiales y spin-offs.
+
+```
+Watch order: My Hero Academia
+By release date.
+ 1. Season    My Hero Academia  (2016, 13 eps)  <- searched
+ 2. Season    My Hero Academia Season 2  (2017, 25 eps)
+ 3. OVA       Boku no Hero Academia: Sukue! Kyuujo Kunren!  (2017)
+ 4. OVA       Boku no Hero Academia: Training of the Dead  (2017)
+ 5. Season    My Hero Academia Season 3  (2018, 25 eps)
+ 6. Movie     My Hero Academia: Two Heroes  (2018)
+   ...
+```
+
+El orden es el de estreno, que normalmente es el orden en que hay que verla. Los resúmenes, los crossovers y los remakes no aparecen. `<- searched` marca el anime que buscaste.
+
+## Descargar para ver sin conexión
+
+```sh
+maku -D frieren 5        # un episodio
+maku -D frieren 1-12     # varios seguidos
+maku -D frieren 13-      # del episodio 13 al último
+maku -D -d frieren all   # todos los episodios, doblados
+maku -D frieren          # eliges la temporada y luego escribes qué episodios
+maku -D                  # pregunta el anime, la temporada y los episodios
+maku -c -D 6-10          # más episodios de un anime de tu historial
+maku -D -o ~/videos frieren 1-3   # guardar en otra carpeta
+```
+
+Antes de descargar siempre eliges la temporada (AniList trata cada temporada por separado). Los episodios van después del título; si el propio título termina en un número, ponlo entre comillas: `maku -D "mob psycho 100" 3`.
+
+Cada episodio se guarda como `<título> - Episode 05 (sub).mkv`, con los subtítulos dentro del archivo. Un episodio de 24 minutos ocupa unos 250-450 MB. Si descargas varios, cada uno se guarda mientras se descarga el siguiente.
+
+**Una sola vez en iPad / iPhone: conecta la carpeta de VLC con iSH.** Las descargas van a `/mnt/vlc`, que maku espera que sea la carpeta de VLC, así aparecen directamente en la biblioteca de VLC:
+
+```sh
+mkdir -p /mnt/vlc && mount -t ios . /mnt/vlc
+```
+
+En la ventana que se abre, elige **En mi iPhone** (o **En mi iPad**) › **VLC**. iSH puede olvidarlo después de reiniciarse; maku te avisa cuando tengas que volver a ejecutar la línea `mount`. En Linux, las descargas van a `~/Downloads/maku`.
+
+**Para archivos .mkv, instala ffmpeg una vez:** `apk add ffmpeg` en iSH (unos 100 MB). Sin ffmpeg, maku guarda un vídeo `.ts` con un archivo de subtítulos `.vtt` aparte. En iSH, ffmpeg tarda unos 20 segundos por episodio.
+
+Para descargar, iSH tiene que seguir funcionando, igual que al reproducir: déjalo abierto, o permite el acceso a la ubicación (ver arriba) y cambia a otras apps. Si una descarga se interrumpe, vuelve a ejecutar el mismo comando: sigue donde se quedó y se salta los episodios que ya están guardados.
+
+## Cómo funciona
+
+maku sigue el mismo camino que el proveedor AniCine del kari original:
+
+1. Busca el título en **AniList**, que da el número de episodios y el identificador de MyAnimeList.
+2. Abre el reproductor de **Megaplay** para `identificador / episodio / sub|dub`.
+3. Pide a Megaplay las fuentes y descifra el token AES, que da la lista de reproducción HLS.
+4. Firma la dirección del CDN (HMAC-SHA256), igual que kari.
+
+El servidor de vídeo rechaza cualquier petición sin la cabecera `Referer`, y VLC para iOS no puede enviarla. Por eso, en iSH, maku tiene un pequeño servidor local en `127.0.0.1:8642`: VLC reproduce desde ahí, y maku descarga los trozos de vídeo él mismo (con la cabecera), un poco por delante de donde va VLC, y los guarda en memoria. Si VLC pide un trozo que todavía no está, por ejemplo al adelantar, el servidor espera a tenerlo en vez de responder "no encontrado", porque VLC lo tomaría como el final del vídeo. Por eso iSH tiene que seguir vivo en segundo plano mientras VLC reproduce.
+
+En Linux, maku no necesita el servidor local y abre mpv o VLC directamente con las cabeceras.
+
+maku está escrito en Rust y es un único programa sin dependencias. La versión para iSH está hecha para procesadores antiguos de 32 bits (i586) y usa cifrado escrito en Rust puro, porque el emulador de iSH calcula mal algunas instrucciones de procesadores modernos.
+
+## Ajustes
+
+Se configuran con variables de entorno, por ejemplo en `~/.profile`:
+
+| Variable | Por defecto | Qué hace |
+| --- | --- | --- |
+| `MAKU_MODE` | `sub` | `sub` (subtitulado) o `dub` (doblado) |
+| `MAKU_QUALITY` | `best` | `best`, `worst`, `1080`, `720`, `480`, `360` |
+| `MAKU_SUB_LANG` | `English` | idioma de los subtítulos (`Spanish`, `French`, ...) o `none` (sin subtítulos) |
+| `MAKU_PLAYER` | auto | `ish`, `mpv`, `vlc` o `link` (solo muestra la dirección del vídeo) |
+| `MAKU_PORT` | `8642` | puerto del servidor local (iSH) |
+| `MAKU_AHEAD` | `20` | trozos de vídeo (unos segundos cada uno) que se cargan por delante de VLC |
+| `MAKU_PARALLEL` | `2` | trozos que se descargan a la vez al reproducir |
+| `MAKU_DOWNLOAD_DIR` | `/mnt/vlc` en iSH | dónde guarda `-D` los episodios |
+| `MAKU_DL_PARALLEL` | `4` | trozos que `-D` descarga a la vez |
+| `MAKU_NO_FZF` | | ponla para usar menús numerados en vez de fzf |
+| `MAKU_NO_CLEAR` | | ponla para que no se limpie la pantalla |
+| `MAKU_NO_KEEPALIVE` | | ponla para no usar el truco de la ubicación |
+| `MAKU_DEBUG` | | ponla para ver cuánto tarda cada paso |
+
+Tu historial, lista de pendientes, series que sigues y noticias están en `~/.local/state/maku/`.
+
+## Problemas frecuentes
+
+- **VLC se abre pero no reproduce nada, o se para a los pocos segundos.** iSH se suspendió. Permite el acceso a la ubicación para iSH (Ajustes → iSH → Ubicación → **Siempre**) y no cierres iSH del todo mientras ves algo. Para ver qué hizo el servidor local: `tail -30 ~/.cache/maku/proxy.log`.
+- **"Could not download the first video segments"** (no se pudieron descargar los primeros trozos): el servidor de vídeo no entregó el principio del episodio. Puede que tu Wi-Fi o tu proveedor de internet lo bloquee; prueba con otra red.
+- **Al adelantar se queda parado un momento.** maku solo descarga un poco por delante de VLC, así que después de adelantar primero descarga la parte nueva; VLC espera y luego sigue.
+- **"Episode N (dub) is not available"** (el episodio N doblado no está disponible): ese episodio todavía no tiene doblaje. Cambia a subtitulado.
+- **"The video server asks maku to slow down"** (el servidor pide ir más despacio): demasiadas descargas en poco tiempo. maku espera y sigue solo.
+- **Tarda en empezar.** Ejecuta `MAKU_DEBUG=1 maku frieren` para ver qué paso tarda. Con menos calidad (`maku -q 720 ...`) también carga antes.
+- **"Local proxy failed to start"** (no se pudo iniciar el servidor local): otro programa usa el puerto. Ejecuta `MAKU_PORT=8700 maku`.
+- **No aparece nada que se pueda tocar:** actualiza iSH. Las versiones antiguas no admiten enlaces en la terminal.
+- **De repente la búsqueda o la reproducción dejan de funcionar:** probablemente cambió la web de origen. Ejecuta `maku -u` para tener los últimos arreglos.
+
+## Compilar
+
+```sh
+cargo build --release        # este ordenador
+./build-ish.sh               # iSH (necesita: rustup target add i586-unknown-linux-musl)
+./build-release.sh           # todos los archivos de la versión en dist/
+```
+
+## Créditos
+
+- [kari](https://github.com/dhairya3391/kari) de Dhairya (MIT), de donde viene la lógica del proveedor y las claves de Megaplay.
+- [ani-cli](https://github.com/pystardust/ani-cli), por la idea de usar iSH y VLC.
+
+Esta herramienta no aloja ningún contenido; solo enlaza a vídeos que ya son públicos.
+
+## Licencia
+
+MIT. Ver [LICENSE](LICENSE).

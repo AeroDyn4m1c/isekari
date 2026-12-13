@@ -34,12 +34,16 @@ pub fn run(include_tests: bool) -> ! {
         .get_ok(&url, &[("Accept", "application/vnd.github+json"), ("X-GitHub-Api-Version", "2022-11-28")])
         .unwrap_or_else(|e| die(&format!("Could not check for updates ({e}).")));
     let v: serde_json::Value = serde_json::from_slice(&r.body).unwrap_or_default();
-    // newest first, as GitHub lists them
-    let rel = v.as_array().into_iter().flatten().find(|r| {
+    // the highest version (GitHub's list order isn't reliable)
+    let rel = v.as_array().into_iter().flatten().filter(|r| {
         r["tag_name"].as_str().is_some_and(|t| t.starts_with("maku-"))
             && r["draft"].as_bool() != Some(true)
             && (include_tests || r["prerelease"].as_bool() != Some(true))
             && r["assets"].as_array().is_some_and(|a| a.iter().any(|a| a["name"].as_str() == Some(asset)))
+    })
+    .max_by(|a, b| {
+        let v = |r: &serde_json::Value| version_key(r["tag_name"].as_str().unwrap_or("").trim_start_matches("maku-"));
+        v(a).cmp(&v(b))
     });
     let Some(rel) = rel else {
         if include_tests {
@@ -65,13 +69,27 @@ pub fn run(include_tests: bool) -> ! {
     if new.body.len() < 100_000 {
         die("The download does not look like maku.");
     }
-    if new.body == mine {
+    if new.body == mine || version == current {
         info(&format!("maku is already up to date ({current})."));
         std::process::exit(0);
     }
     install(&self_path, &new.body);
     info(&format!("maku updated: {current} -> {version}"));
     std::process::exit(0)
+}
+
+/// Sort key for versions like 3.0.0, 3.0.0-alpha.3, 3.0.0-rc.1: numbers
+/// compare as numbers, and a release sorts after its pre-releases.
+fn version_key(v: &str) -> (Vec<u64>, bool, Vec<(u64, String)>) {
+    let (main, pre) = match v.split_once('-') {
+        Some((m, p)) => (m, Some(p)),
+        None => (v, None),
+    };
+    let nums = main.split('.').map(|n| n.parse().unwrap_or(0)).collect();
+    let pre_parts = pre
+        .map(|p| p.split('.').map(|x| x.parse::<u64>().map(|n| (n, String::new())).unwrap_or((0, x.to_string()))).collect())
+        .unwrap_or_default();
+    (nums, pre.is_none(), pre_parts)
 }
 
 fn install(path: &std::path::Path, data: &[u8]) {
@@ -91,4 +109,19 @@ fn install(path: &std::path::Path, data: &[u8]) {
         std::fs::rename(path, &old).unwrap_or_else(|e| fail(e));
     }
     std::fs::rename(&tmp, path).unwrap_or_else(|e| fail(e));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version_key as k;
+
+    #[test]
+    fn versions() {
+        assert!(k("3.0.0-alpha.3") > k("3.0.0-alpha.2"));
+        assert!(k("3.0.0-alpha.10") > k("3.0.0-alpha.9"));
+        assert!(k("3.0.0") > k("3.0.0-rc.1"));
+        assert!(k("3.0.0-beta.1") > k("3.0.0-alpha.9"));
+        assert!(k("3.1.0-alpha.1") > k("3.0.0"));
+        assert!(k("3.0.10") > k("3.0.9"));
+    }
 }

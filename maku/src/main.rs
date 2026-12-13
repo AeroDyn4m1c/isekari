@@ -368,7 +368,7 @@ fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
     let first = format!("{}1.ts", proxy.segment_prefix(id));
     match Client::new().get(&first, &[]) {
         Ok(r) if r.status == 200 && r.body.len() >= 1000 => {
-            step(&format!("Ready: first segment {} KB in {}s, buffering ahead in the background.", r.body.len() / 1024, t.elapsed().as_secs()));
+            step(&format!("Ready: first segment {} KB in {:.1}s, buffering ahead in the background.", r.body.len() / 1024, t.elapsed().as_secs_f32()));
         }
         Ok(r) => info(&format!("Warning: the local proxy answered HTTP {} with {} bytes. Try VLC anyway.", r.status, r.body.len())),
         Err(e) => info(&format!("Warning: the local proxy test failed ({e}). Try VLC anyway.")),

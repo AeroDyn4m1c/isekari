@@ -36,9 +36,23 @@ pub fn path(name: &str) -> PathBuf {
     dir().join(name)
 }
 
+/// A text file's contents; lines that aren't UTF-8 (e.g. names typed with
+/// accents in an older encoding) are read as Latin-1 instead of failing.
+pub fn read_text(p: &std::path::Path) -> Option<String> {
+    let bytes = std::fs::read(p).ok()?;
+    if let Ok(s) = String::from_utf8(bytes.clone()) {
+        return Some(s);
+    }
+    let lines: Vec<String> = bytes
+        .split(|&b| b == b'\n')
+        .map(|l| String::from_utf8(l.to_vec()).unwrap_or_else(|_| l.iter().map(|&b| b as char).collect()))
+        .collect();
+    Some(lines.join("\n"))
+}
+
 /// The non-empty lines of a saved file (none when it doesn't exist).
 pub fn lines(name: &str) -> Vec<String> {
-    std::fs::read_to_string(path(name))
+    read_text(&path(name))
         .unwrap_or_default()
         .lines()
         .map(|l| l.trim_end_matches('\r').to_string())
@@ -70,7 +84,7 @@ pub fn count(name: &str) -> usize {
 }
 
 pub fn read(name: &str) -> String {
-    std::fs::read_to_string(path(name)).unwrap_or_default().trim().to_string()
+    read_text(&path(name)).unwrap_or_default().trim().to_string()
 }
 
 pub fn clean(s: &str) -> String {
@@ -136,23 +150,20 @@ pub fn forget(id: i64) {
 
 // ---------- importing kari's data ----------
 
-/// The first time maku runs, copy kari's (isekari's) saved data. Copied, not
-/// moved, so kari keeps working until maku can do everything it does.
+/// Copy kari's (isekari's) saved data. Copied, not moved, so kari keeps
+/// working until maku can do everything it does. The history is merged once;
+/// any other list maku doesn't have yet is copied whenever it's missing (so a
+/// list skipped earlier still arrives).
 pub fn import_kari() {
-    let marker = path(".imported-from-kari");
-    if marker.exists() {
-        return;
-    }
     let kari = state_base().join("kari");
-    let _ = std::fs::create_dir_all(dir());
-    let _ = std::fs::write(&marker, "");
     if !kari.is_dir() {
         return;
     }
+    let _ = std::fs::create_dir_all(dir());
+    let marker = path(".imported-from-kari");
     let mut got = Vec::new();
-    for name in ["history", "watchlist", "following", "news", "news_known", "news_seen", "news_day"] {
-        let Ok(theirs) = std::fs::read_to_string(kari.join(name)) else { continue };
-        if name == "history" {
+    if !marker.exists() {
+        if let Some(theirs) = read_text(&kari.join("history")) {
             // keep what maku already has (newer), then kari's other anime
             let mine = lines("history");
             let ids: Vec<Option<i64>> = mine.iter().map(|l| Entry::parse(l).map(|e| e.id)).collect();
@@ -160,13 +171,20 @@ pub fn import_kari() {
             out.extend(theirs.lines().filter(|l| Entry::parse(l).is_some_and(|e| !ids.contains(&Some(e.id)))).map(str::to_string));
             write("history", &out);
             got.push("history");
-        } else if !path(name).exists() {
-            let _ = std::fs::write(path(name), theirs);
-            match name {
-                "watchlist" => got.push("watchlist"),
-                "following" => got.push("following list"),
-                _ => {}
-            }
+        }
+        let _ = std::fs::write(&marker, "");
+    }
+    for name in ["watchlist", "following", "news", "news_known", "news_seen", "news_day"] {
+        if path(name).exists() {
+            continue;
+        }
+        let Some(theirs) = read_text(&kari.join(name)) else { continue };
+        let theirs: Vec<String> = theirs.lines().map(|l| l.trim_end_matches('\r').to_string()).filter(|l| !l.is_empty()).collect();
+        write(name, &theirs);
+        match name {
+            "watchlist" => got.push("watchlist"),
+            "following" => got.push("following list"),
+            _ => {}
         }
     }
     if !got.is_empty() {
@@ -235,6 +253,14 @@ mod tests {
         assert_eq!(e.line(), "113415\t40748\t5\t24\tsub\tJUJUTSU KAISEN");
         assert!(Entry::parse("1\t1\t26\t26\tsub\tCowboy Bebop").unwrap().finished());
         assert!(Entry::parse("bad").is_none());
+    }
+
+    #[test]
+    fn latin1_lines() {
+        let p = std::env::temp_dir().join(format!("maku-test-{}", std::process::id()));
+        std::fs::write(&p, b"dandadan\nPok\xe9mon\n").unwrap();
+        assert_eq!(read_text(&p).unwrap(), "dandadan\nPok\u{e9}mon\n");
+        let _ = std::fs::remove_file(&p);
     }
 
     #[test]

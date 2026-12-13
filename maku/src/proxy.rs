@@ -238,7 +238,7 @@ fn worker(sh: &Shared, id: u64) {
         }
         sh.cv.notify_all();
         if let Some(w) = wait {
-            std::thread::sleep(w);
+            crate::ui::sleep(w);
         }
     }
 }

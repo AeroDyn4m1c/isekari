@@ -17,6 +17,27 @@ pub fn init() {
     enable_ansi();
 }
 
+/// Wait for `d`. Rust's own sleep uses clock_nanosleep, which iSH doesn't
+/// have (the App Store build stops the program: "Bad system call"), so on
+/// 32-bit x86 Linux the old nanosleep system call is used directly.
+pub fn sleep(d: std::time::Duration) {
+    #[cfg(all(target_os = "linux", target_arch = "x86"))]
+    {
+        // 32-bit timespec: the time64 one in the libc crate doesn't fit this call
+        let mut req: [i32; 2] = [d.as_secs().min(i32::MAX as u64) as i32, d.subsec_nanos() as i32];
+        loop {
+            let mut rem: [i32; 2] = [0, 0];
+            let r = unsafe { libc::syscall(libc::SYS_nanosleep, req.as_ptr(), rem.as_mut_ptr()) };
+            if r == 0 || std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+                return;
+            }
+            req = rem;
+        }
+    }
+    #[cfg(not(all(target_os = "linux", target_arch = "x86")))]
+    std::thread::sleep(d);
+}
+
 /// A message in magenta, on stderr (stdout stays clean).
 pub fn info(msg: &str) {
     eprintln!("\x1b[1;35m{msg}\x1b[0m");

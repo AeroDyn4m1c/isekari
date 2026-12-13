@@ -268,7 +268,7 @@ fn pieces(work: &Path, urls: &[String], referer: &str) -> Result<(), String> {
             .collect();
         while threads.iter().any(|t| !t.is_finished()) {
             progress(done.load(Ordering::Relaxed), n, bytes.load(Ordering::Relaxed), start);
-            std::thread::sleep(Duration::from_millis(500));
+            crate::ui::sleep(Duration::from_millis(500));
         }
         for t in threads {
             let _ = t.join();
@@ -284,7 +284,7 @@ fn pieces(work: &Path, urls: &[String], referer: &str) -> Result<(), String> {
             workers = 1;
             eprintln!();
             info(&format!("  The video server asks maku to slow down; waiting {}s...", wait.as_secs()));
-            std::thread::sleep(wait);
+            crate::ui::sleep(wait);
             waited += wait;
             continue;
         }
@@ -295,7 +295,7 @@ fn pieces(work: &Path, urls: &[String], referer: &str) -> Result<(), String> {
             break;
         }
         if (1..=n).any(|i| !have(i)) {
-            std::thread::sleep(Duration::from_secs(3));
+            crate::ui::sleep(Duration::from_secs(3));
         }
     }
     eprintln!();

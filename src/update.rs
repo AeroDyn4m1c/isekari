@@ -6,7 +6,7 @@ use crate::http::Client;
 use crate::ui::{die, info};
 
 pub fn repo() -> String {
-    std::env::var("MAKU_REPO").ok().filter(|r| !r.is_empty()).unwrap_or_else(|| "AeroDyn4m1c/isekari".into())
+    std::env::var("MAKU_REPO").ok().filter(|r| !r.is_empty()).unwrap_or_else(|| "AeroDyn4m1c/maku".into())
 }
 
 /// The release file for this device.

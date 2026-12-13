@@ -317,12 +317,19 @@ fn progress(done: usize, n: usize, bytes: u64, start: Instant) {
 }
 
 /// Join the pieces into an .mkv with the subtitles inside, through ffmpeg.
+/// ffmpeg reads the pieces itself through its concat protocol (byte for byte,
+/// like `cat`), so the video doesn't pass through maku: on iSH every extra
+/// copy of a few hundred MB costs seconds.
 fn save_mkv(work: &Path, n: usize, vtt: Option<&Path>, out: &Path, lang: &str, title: &str) -> Result<(), String> {
     use std::process::{Command, Stdio};
+    let t = Instant::now();
+    // ffmpeg runs inside the work folder (short piece names); other paths absolute
+    let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    let list: Vec<String> = (1..=n).map(|i| format!("{i}.ts")).collect();
     let mut c = Command::new("ffmpeg");
-    c.args(["-v", "error", "-y", "-i", "-"]);
+    c.current_dir(work).args(["-v", "error", "-y", "-i"]).arg(format!("concat:{}", list.join("|")));
     if let Some(v) = vtt {
-        c.arg("-i").arg(v);
+        c.arg("-i").arg(abs(v));
     }
     c.args(["-map", "0:v", "-map", "0:a"]);
     if vtt.is_some() {
@@ -332,22 +339,12 @@ fn save_mkv(work: &Path, n: usize, vtt: Option<&Path>, out: &Path, lang: &str, t
     if vtt.is_some() {
         c.args(["-c:s", "srt", "-metadata:s:s:0"]).arg(format!("title={lang}")).args(["-disposition:s:0", "default"]);
     }
-    c.arg("-metadata").arg(format!("title={title}")).args(["-f", "matroska"]).arg(out);
-    let mut child = c.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map_err(|e| format!("Could not start ffmpeg ({e})."))?;
-    let mut stdin = child.stdin.take().ok_or("ffmpeg has no input")?;
-    let mut fed = Ok(());
-    for i in 1..=n {
-        let r = std::fs::read(work.join(format!("{i}.ts"))).and_then(|d| stdin.write_all(&d));
-        if let Err(e) = r {
-            fed = Err(e);
-            break;
-        }
-    }
-    drop(stdin);
-    let status = child.wait().map_err(|e| format!("ffmpeg failed ({e})."))?;
-    if !status.success() || fed.is_err() {
+    c.arg("-metadata").arg(format!("title={title}")).args(["-f", "matroska"]).arg(abs(out));
+    let status = c.stdin(Stdio::null()).stdout(Stdio::null()).status().map_err(|e| format!("Could not start ffmpeg ({e})."))?;
+    if !status.success() {
         return Err("ffmpeg failed to save the episode.".into());
     }
+    step(&format!("Saved in {:.1}s.", t.elapsed().as_secs_f32()));
     Ok(())
 }
 

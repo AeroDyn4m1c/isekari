@@ -123,13 +123,41 @@ pub fn run(app: &mut App, spec: &str, dir: &Path) -> bool {
     }
     let total = eps.len();
     let mut failed = Vec::new();
+    // saving (ffmpeg, about 20 s per episode on iSH) runs in the background
+    // while the next episode downloads; one save at a time
+    let mut saving: Option<(i64, std::thread::JoinHandle<Result<String, String>>)> = None;
+    let finish = |job: Option<(i64, std::thread::JoinHandle<Result<String, String>>)>, failed: &mut Vec<String>| {
+        if let Some((ep, h)) = job {
+            match h.join().unwrap_or_else(|_| Err("saving crashed".into())) {
+                Ok(msg) => step(&msg),
+                Err(e) => {
+                    info(&e);
+                    failed.push(ep.to_string());
+                }
+            }
+        }
+    };
     for (k, ep) in eps.iter().enumerate() {
         info(&format!("[{}/{total}] {} - episode {ep} ({})", k + 1, a.title, app.mode));
-        if let Err(e) = episode(app, *ep, dir) {
-            info(&e);
-            failed.push(ep.to_string());
+        match episode(app, *ep, dir) {
+            Ok(Some(job)) => {
+                finish(saving.take(), &mut failed);
+                if k + 1 < total {
+                    step(&format!("Saving {} while the next episode downloads...", job.name));
+                } else {
+                    step(&format!("Saving {}...", job.name));
+                }
+                saving = Some((*ep, std::thread::spawn(move || save(job))));
+            }
+            Ok(None) => {}
+            Err(e) => {
+                info(&e);
+                failed.push(ep.to_string());
+            }
         }
     }
+    finish(saving.take(), &mut failed);
+    failed.sort_by_key(|e| e.parse::<i64>().unwrap_or(0));
     info(&format!("Downloaded {} of {total} episodes to {}", total - failed.len(), dir.display()));
     if !failed.is_empty() {
         info(&format!("Failed episodes: {} (run the same command again to retry)", failed.join(" ")));
@@ -141,14 +169,16 @@ fn safe_name(s: &str) -> String {
     s.chars().map(|c| if "/\\:*?\"<>|".contains(c) || c.is_control() { '-' } else { c }).collect()
 }
 
-fn episode(app: &mut App, ep: i64, dir: &Path) -> Result<(), String> {
+/// Download one episode's pieces and subtitles. Returns the saving job, or
+/// None when the episode is already there.
+fn episode(app: &mut App, ep: i64, dir: &Path) -> Result<Option<Job>, String> {
     let a = app.anime.clone().ok_or("no anime")?;
     let name = safe_name(&format!("{} - Episode {ep:02} ({})", a.title, app.mode));
     let out = dir.join(&name);
     let done = |ext: &str| std::fs::metadata(out.with_extension_str(ext)).map(|m| m.len() > 0).unwrap_or(false);
     if done("mkv") || done("ts") {
         info(&format!("Already downloaded: {name}"));
-        return Ok(());
+        return Ok(None);
     }
     let stream = source::resolve(&mut app.client, a.mal_id, ep, &app.mode, &app.sub_lang)?;
     let (media, url) = crate::load_media(&mut app.client, &stream, &app.quality)?;
@@ -168,23 +198,38 @@ fn episode(app: &mut App, ep: i64, dir: &Path) -> Result<(), String> {
             }
         }
     }
-    let n = urls.len();
+    Ok(Some(Job { work, n: urls.len(), vtt, out, name, lang: app.sub_lang.clone(), title: format!("{} - Episode {ep}", a.title) }))
+}
+
+/// A downloaded episode waiting to be saved.
+struct Job {
+    work: PathBuf,
+    n: usize,
+    vtt: Option<PathBuf>,
+    out: PathBuf,
+    name: String,
+    lang: String,
+    title: String,
+}
+
+/// Save a downloaded episode: .mkv through ffmpeg, or .ts + .vtt without it.
+fn save(j: Job) -> Result<String, String> {
+    let t = Instant::now();
+    let file;
     if has("ffmpeg") {
-        step(&format!("Saving {name}.mkv..."));
-        let part = out.with_extension_str("mkv.part");
-        let r = save_mkv(&work, n, vtt.as_deref(), &part, &app.sub_lang, &format!("{} - Episode {ep}", a.title));
-        if let Err(e) = r {
+        let part = j.out.with_extension_str("mkv.part");
+        if let Err(e) = save_mkv(&j.work, j.n, j.vtt.as_deref(), &part, &j.lang, &j.title) {
             let _ = std::fs::remove_file(&part);
-            return Err(e);
+            return Err(format!("{}: {e}", j.name));
         }
-        std::fs::rename(&part, out.with_extension_str("mkv")).map_err(|e| format!("Could not save the episode ({e})."))?;
+        std::fs::rename(&part, j.out.with_extension_str("mkv")).map_err(|e| format!("Could not save {} ({e}).", j.name))?;
+        file = format!("{}.mkv", j.name);
     } else {
-        step(&format!("Saving {name}.ts..."));
-        let part = out.with_extension_str("ts.part");
+        let part = j.out.with_extension_str("ts.part");
         let r = (|| -> std::io::Result<()> {
             let mut f = std::io::BufWriter::new(std::fs::File::create(&part)?);
-            for i in 1..=n {
-                f.write_all(&std::fs::read(work.join(format!("{i}.ts")))?)?;
+            for i in 1..=j.n {
+                f.write_all(&std::fs::read(j.work.join(format!("{i}.ts")))?)?;
             }
             f.flush()
         })();
@@ -192,13 +237,14 @@ fn episode(app: &mut App, ep: i64, dir: &Path) -> Result<(), String> {
             let _ = std::fs::remove_file(&part);
             return Err(format!("Could not write {} ({e}).", part.display()));
         }
-        std::fs::rename(&part, out.with_extension_str("ts")).map_err(|e| format!("Could not save the episode ({e})."))?;
-        if let Some(v) = &vtt {
-            let _ = std::fs::copy(v, out.with_extension_str("vtt"));
+        std::fs::rename(&part, j.out.with_extension_str("ts")).map_err(|e| format!("Could not save {} ({e}).", j.name))?;
+        if let Some(v) = &j.vtt {
+            let _ = std::fs::copy(v, j.out.with_extension_str("vtt"));
         }
+        file = format!("{}.ts", j.name);
     }
-    let _ = std::fs::remove_dir_all(&work);
-    Ok(())
+    let _ = std::fs::remove_dir_all(&j.work);
+    Ok(format!("Saved {file} in {:.1}s.", t.elapsed().as_secs_f32()))
 }
 
 trait WithExt {
@@ -323,7 +369,6 @@ fn progress(done: usize, n: usize, bytes: u64, start: Instant) {
 fn save_mkv(work: &Path, n: usize, vtt: Option<&Path>, out: &Path, lang: &str, title: &str) -> Result<(), String> {
     use std::io::Read;
     use std::process::{Command, Stdio};
-    let t = Instant::now();
     let mut c = Command::new("ffmpeg");
     c.args(["-v", "error", "-y", "-i", "-"]);
     if let Some(v) = vtt {
@@ -372,7 +417,6 @@ fn save_mkv(work: &Path, n: usize, vtt: Option<&Path>, out: &Path, lang: &str, t
     if !status.success() || fed.is_err() {
         return Err("ffmpeg failed to save the episode.".into());
     }
-    step(&format!("Saved in {:.1}s.", t.elapsed().as_secs_f32()));
     Ok(())
 }
 

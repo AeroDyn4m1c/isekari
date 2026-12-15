@@ -51,15 +51,17 @@ El instalador descarga el programa maku en `/usr/local/bin` e instala `fzf` para
 <details>
 <summary><b>Windows</b></summary>
 
-Si no tienes reproductor, instálalo una vez: `winget install VideoLAN.VLC` (o `winget install mpv`). Después, en PowerShell o Windows Terminal:
+Todo se instala desde la consola, sin descargar archivos a mano. En PowerShell o Windows Terminal:
 
 ```powershell
 irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.ps1 | iex
 ```
 
-Pone `maku.exe` en `%LOCALAPPDATA%\Programs\maku` y añade esa carpeta al PATH; abre una ventana de terminal nueva al terminar. Opcional: `winget install fzf` (menús más cómodos) y `winget install ffmpeg` (descargas como `.mkv`). Funciona en PowerShell, cmd y Git Bash.
+Instala `maku.exe` en `%LOCALAPPDATA%\Programs\maku` (y añade esa carpeta al PATH) y, con `winget`, lo que falte: **VLC** (reproductor), **fzf** (menús más cómodos) y **ffmpeg** (descargas como `.mkv`). Después abre una ventana de terminal nueva y ejecuta `maku`. Funciona en PowerShell, cmd y Git Bash.
 
-maku encuentra VLC aunque VLC no esté en el PATH. Tus datos están en `%LOCALAPPDATA%\maku`.
+Versión de prueba: `$env:MAKU_TEST=1; irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/maku-test-branch/install.ps1 | iex`. Para no instalar los programas extra, escribe antes `$env:MAKU_NO_DEPS=1`.
+
+Tus datos están en `%LOCALAPPDATA%\maku`.
 
 </details>
 

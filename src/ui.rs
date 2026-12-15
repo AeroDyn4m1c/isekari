@@ -106,6 +106,27 @@ pub fn has(cmd: &str) -> bool {
     })
 }
 
+/// VLC's program: on the PATH, or (Windows, where the installer doesn't add
+/// it) in Program Files.
+pub fn find_vlc() -> Option<std::path::PathBuf> {
+    if has("vlc") {
+        return Some("vlc".into());
+    }
+    if cfg!(windows) {
+        for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Some(base) = std::env::var_os(var) {
+                for sub in ["VideoLAN\\VLC\\vlc.exe", "Programs\\VideoLAN\\VLC\\vlc.exe"] {
+                    let p = std::path::Path::new(&base).join(sub);
+                    if p.is_file() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn use_fzf() -> bool {
     static FZF: OnceLock<bool> = OnceLock::new();
     *FZF.get_or_init(|| std::env::var_os("MAKU_NO_FZF").is_none() && has("fzf"))

@@ -44,6 +44,9 @@ pub fn start(app: &mut App) -> bool {
             line("n", "News");
         }
         line("h", "All history");
+        if !crate::sync::enabled() {
+            line("s", "Set up sync with your other devices");
+        }
         let a = ui::prompt("Number, letter, or an anime name to search (Enter quits): ");
         let a = a.trim();
         match a {
@@ -59,6 +62,7 @@ pub fn start(app: &mut App) -> bool {
                     return true;
                 }
             }
+            "s" | "S" if !crate::sync::enabled() => crate::sync::setup(&mut app.client),
             "h" | "H" => {
                 if history(app) {
                     return true;

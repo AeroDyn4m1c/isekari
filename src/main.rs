@@ -11,6 +11,7 @@ mod order;
 mod proxy;
 mod source;
 mod state;
+mod sync;
 mod ui;
 mod update;
 
@@ -74,7 +75,7 @@ fn detect_player() -> Player {
         Player::Ish
     } else if ui::has("mpv") {
         Player::Mpv
-    } else if ui::has("vlc") {
+    } else if ui::find_vlc().is_some() {
         Player::Vlc
     } else {
         Player::Link
@@ -105,6 +106,7 @@ Options:
   -n, --news              check followed anime for new seasons, movies, episodes
   -W, --watch-order NAME  seasons, movies, OVAs and spin-offs in release order
       --delete-history    clear the watch history
+  -S, --sync              set up or run sync between devices (private GitHub gist)
   -u, --update            update maku to the newest version
   -U, --update-test       install the newest test version (-u goes back)
   -V, --version           print the version
@@ -140,6 +142,7 @@ fn main() {
     };
     let (mut want_continue, mut want_watchlist, mut want_follow, mut want_news, mut want_order) = (false, false, false, false, false);
     let mut want_download = false;
+    let mut want_sync = false;
     let mut dl_dir: Option<std::path::PathBuf> = None;
     let mut player_opt: Option<String> = None;
     while let Some(a) = args.next() {
@@ -153,6 +156,7 @@ fn main() {
             "-f" | "--follow" => want_follow = true,
             "-n" | "--news" => want_news = true,
             "-W" | "--watch-order" => want_order = true,
+            "-S" | "--sync" => want_sync = true,
             "-u" | "--update" => update::run(false),
             "-U" | "--update-test" => update::run(true),
             "--delete-history" => {
@@ -181,6 +185,11 @@ fn main() {
     }
     app.player = detect_player();
     state::import_kari();
+    if want_sync {
+        sync::setup(&mut app.client);
+        return;
+    }
+    sync::auto(&mut app.client);
 
     if want_download {
         download(&mut app, &words, want_continue, dl_dir);
@@ -189,6 +198,7 @@ fn main() {
     let query = words.join(" ");
     let picked = if want_watchlist && !query.is_empty() {
         menus::watchlist_add(&query);
+        sync::auto(&mut app.client);
         return;
     } else if want_watchlist {
         menus::watchlist(&mut app)
@@ -198,6 +208,7 @@ fn main() {
         } else {
             menus::follow_search(&mut app, &query);
         }
+        sync::auto(&mut app.client);
         return;
     } else if want_order {
         if search_and_pick(&mut app, &query) {
@@ -223,11 +234,13 @@ fn main() {
                 None => select_episode(&mut app),
             }
     };
+    sync::auto(&mut app.client);
     if !picked {
         return;
     }
     play_and_pause(&mut app);
     after_play_menu(&mut app);
+    sync::auto(&mut app.client);
 }
 
 /// maku -D ANIME [EPISODES], or maku -c -D [EPISODES]: the episodes are the
@@ -316,9 +329,10 @@ pub fn select_episode(app: &mut App) -> bool {
     }
 }
 
-fn update_history(app: &App) {
+fn update_history(app: &mut App) {
     let Some(a) = &app.anime else { return };
-    state::record(&state::Entry { id: a.id, mal_id: a.mal_id, ep: app.ep, count: a.episodes, mode: app.mode.clone(), title: a.title.clone() });
+    state::record(&state::Entry { id: a.id, mal_id: a.mal_id, ep: app.ep, count: a.episodes, mode: app.mode.clone(), title: a.title.clone(), time: state::now() });
+    sync::auto(&mut app.client);
 }
 
 // ---------- playback ----------
@@ -349,7 +363,7 @@ fn play_episode(app: &mut App) -> bool {
             spawn_player(c.arg(&stream.url), "mpv");
         }
         Player::Vlc => {
-            let mut c = Command::new("vlc");
+            let mut c = Command::new(ui::find_vlc().unwrap_or_else(|| "vlc".into()));
             c.arg("--play-and-exit")
                 .arg(format!("--meta-title={name}"))
                 .arg(format!("--http-referrer={}", stream.referer))

@@ -17,11 +17,25 @@ fn env(name: &str) -> Option<String> {
 }
 
 pub fn home() -> PathBuf {
-    env("HOME").or_else(|| env("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+    // Windows: USERPROFILE first, so Git Bash (which sets HOME) and PowerShell agree
+    let (a, b) = if cfg!(windows) { ("USERPROFILE", "HOME") } else { ("HOME", "USERPROFILE") };
+    env(a).or_else(|| env(b)).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Windows keeps program data in %LOCALAPPDATA%\maku.
+#[cfg(windows)]
+fn local_app_data() -> PathBuf {
+    env("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Local"))
 }
 
 fn state_base() -> PathBuf {
-    env("XDG_STATE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/state"))
+    if let Some(x) = env("XDG_STATE_HOME") {
+        return PathBuf::from(x);
+    }
+    #[cfg(windows)]
+    return local_app_data();
+    #[cfg(not(windows))]
+    home().join(".local/state")
 }
 
 pub fn dir() -> PathBuf {
@@ -29,7 +43,13 @@ pub fn dir() -> PathBuf {
 }
 
 pub fn cache_dir() -> PathBuf {
-    env("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".cache")).join("maku")
+    if let Some(x) = env("XDG_CACHE_HOME") {
+        return PathBuf::from(x).join("maku");
+    }
+    #[cfg(windows)]
+    return local_app_data().join("maku").join("cache");
+    #[cfg(not(windows))]
+    home().join(".cache").join("maku")
 }
 
 pub fn path(name: &str) -> PathBuf {
@@ -101,6 +121,9 @@ pub struct Entry {
     pub count: i64,
     pub mode: String,
     pub title: String,
+    /// When it was last watched (unix seconds; 0 = unknown, e.g. kari's lines).
+    /// Optional 7th field, used to merge histories from different devices.
+    pub time: i64,
 }
 
 impl Entry {
@@ -116,10 +139,16 @@ impl Entry {
             count: f[3].parse().unwrap_or(0),
             mode: f[4].to_string(),
             title: f[5].to_string(),
+            time: f.get(6).and_then(|t| t.trim().parse().ok()).unwrap_or(0),
         })
     }
     pub fn line(&self) -> String {
-        format!("{}\t{}\t{}\t{}\t{}\t{}", self.id, self.mal_id, self.ep, self.count, self.mode, clean(&self.title))
+        let l = format!("{}\t{}\t{}\t{}\t{}\t{}", self.id, self.mal_id, self.ep, self.count, self.mode, clean(&self.title));
+        if self.time > 0 {
+            format!("{l}\t{}", self.time)
+        } else {
+            l
+        }
     }
     pub fn finished(&self) -> bool {
         self.count > 0 && self.ep >= self.count
@@ -130,6 +159,11 @@ impl Entry {
         let s = if self.finished() { "finished".to_string() } else { format!("next: ep {}", self.ep + 1) };
         format!("{} - watched ep {}/{total} ({}, {s})", self.title, self.ep, self.mode)
     }
+}
+
+/// Now, in unix seconds.
+pub fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
 pub fn history() -> Vec<Entry> {
@@ -229,6 +263,20 @@ pub fn today() -> String {
             secs
         }
     };
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        #[derive(Default)]
+        struct SystemTime([u16; 8]); // year, month, weekday, day, hour, ...
+        extern "system" {
+            fn GetLocalTime(t: *mut SystemTime);
+        }
+        let mut t = SystemTime::default();
+        unsafe { GetLocalTime(&mut t) };
+        if t.0[0] >= 2000 {
+            return format!("{:04}-{:02}-{:02}", t.0[0], t.0[1], t.0[3]);
+        }
+    }
     // days since 1970-01-01 to a civil date (Howard Hinnant's algorithm)
     let z = secs.div_euclid(86400) + 719468;
     let era = z.div_euclid(146097);
@@ -251,6 +299,9 @@ mod tests {
         let e = Entry::parse("113415\t40748\t5\t24\tsub\tJUJUTSU KAISEN").unwrap();
         assert_eq!(e.label(), "JUJUTSU KAISEN - watched ep 5/24 (sub, next: ep 6)");
         assert_eq!(e.line(), "113415\t40748\t5\t24\tsub\tJUJUTSU KAISEN");
+        let t = Entry::parse("1\t2\t3\t4\tdub\tX\t1765000000").unwrap();
+        assert_eq!(t.time, 1765000000);
+        assert_eq!(t.line(), "1\t2\t3\t4\tdub\tX\t1765000000");
         assert!(Entry::parse("1\t1\t26\t26\tsub\tCowboy Bebop").unwrap().finished());
         assert!(Entry::parse("bad").is_none());
     }

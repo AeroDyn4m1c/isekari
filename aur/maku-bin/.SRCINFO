@@ -1,0 +1,21 @@
+pkgbase = maku-bin
+	pkgdesc = Stream and download anime from the terminal
+	pkgver = 3.0.0
+	pkgrel = 1
+	url = https://github.com/AeroDyn4m1c/maku
+	arch = x86_64
+	license = MIT
+	optdepends = mpv: play episodes (recommended)
+	optdepends = vlc: play episodes when mpv is missing
+	optdepends = fzf: nicer menus
+	optdepends = ffmpeg: save downloads as .mkv
+	provides = maku
+	conflicts = maku
+	options = !strip
+	options = !debug
+	source = maku-3.0.0::https://github.com/AeroDyn4m1c/maku/releases/download/maku-3.0.0/maku-linux-x86_64
+	source = LICENSE-3.0.0::https://raw.githubusercontent.com/AeroDyn4m1c/maku/maku-3.0.0/LICENSE
+	sha256sums = dd4be1e02a3e3c549d87a5d9605efcd358523f5cdb5a6a18c3a9ba68962a89c9
+	sha256sums = 5185ac40133fc5640f191467bce8c67f30ad1899947775f72d78d5efc708ff67
+
+pkgname = maku-bin

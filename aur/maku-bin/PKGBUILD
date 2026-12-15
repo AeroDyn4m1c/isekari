@@ -1,0 +1,28 @@
+# Maintainer: AeroDyn4m1c
+# Binary package of maku (https://github.com/AeroDyn4m1c/maku), built from the
+# GitHub release files. Update: bump pkgver, run updpkgsums, makepkg --printsrcinfo > .SRCINFO
+pkgname=maku-bin
+pkgver=3.0.0
+pkgrel=1
+pkgdesc="Stream and download anime from the terminal"
+arch=('x86_64')
+url="https://github.com/AeroDyn4m1c/maku"
+license=('MIT')
+provides=('maku')
+conflicts=('maku')
+optdepends=(
+  'mpv: play episodes (recommended)'
+  'vlc: play episodes when mpv is missing'
+  'fzf: nicer menus'
+  'ffmpeg: save downloads as .mkv'
+)
+options=('!strip' '!debug')
+source=("maku-$pkgver::$url/releases/download/maku-$pkgver/maku-linux-x86_64"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/AeroDyn4m1c/maku/maku-$pkgver/LICENSE")
+sha256sums=('dd4be1e02a3e3c549d87a5d9605efcd358523f5cdb5a6a18c3a9ba68962a89c9'
+            '5185ac40133fc5640f191467bce8c67f30ad1899947775f72d78d5efc708ff67')
+
+package() {
+  install -Dm755 "maku-$pkgver" "$pkgdir/usr/bin/maku"
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

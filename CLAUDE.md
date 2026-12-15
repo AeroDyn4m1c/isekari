@@ -1,0 +1,57 @@
+# maku: notes for Claude
+
+Context for working on maku. Read this first; it replaces the long chat history this project grew out of.
+
+## What maku is
+
+A terminal app to stream and download anime, written in Rust. History: **kari** by Dhairya (Go, the original) → **kari for iSH / isekari** (a POSIX shell port by this repo's owner, versions 1.x–2.x, removed from the repo at 3.0) → **maku 3.0** (this Rust rewrite). Command: `maku`. Repo: `AeroDyn4m1c/maku`. Keep crediting Dhairya's kari (MIT notice in LICENSE and README credits): the provider logic and Megaplay keys are ported from it.
+
+Pipeline: AniList search (episode count, MAL id) → Megaplay embed `stream/mal/{mal}/{ep}/{sub|dub}` → `getSources` → AES-256-CBC decrypt of `enc` → HLS URL → HMAC-SHA256 CDN token (24 h) → play or download. The CDN needs a `Referer` header.
+
+## Platforms and priorities
+
+Done: **iPad/iPhone via iSH** (main device of the owner, VLC for playback) and **Linux x86_64**.
+Next, in this order (owner's choice): **Windows** (console: Windows Terminal / PowerShell / cmd, also Git Bash) → **macOS / Linux** polish → **Android (Termux)**, for friends of the owner. Planned later: optional sync through a private GitHub gist (token per device), cover images in search results and banners (iSH renders iTerm2 inline images), an AUR package (`maku-bin`; names were free).
+
+Test devices of the owner: iPad (iSH), a Windows PC, a Samsung Android phone; a MacBook is planned.
+
+## Code map (src/)
+
+- `main.rs`: options, flow, players (ish/mpv/vlc/link), iSH playback with the "Tap here to open in VLC" link (vlc-x-callback), after-episode menu, `load_media`, keepalive (`/dev/location`).
+- `http.rs`: own HTTP/1.1 client over rustls + **rustls-rustcrypto** (plain-Rust crypto on every platform), keep-alive per host, redirects, chunked. Timeouts via non-blocking sockets + `poll()` on Unix (see iSH notes), socket timeouts on Windows.
+- `source.rs`: AniList and Megaplay (keys, decrypt, CDN signing, subtitles).
+- `hls.rs`: variant choice, playlist rewrite for the proxy, segment list.
+- `proxy.rs`: local server for VLC on iSH (segments kept in memory, 2 prefetch workers, follows seeks, **waits instead of answering 404**: VLC treats 404 as the end).
+- `download.rs`: `-D`, 4 parallel workers, resume from `~/.cache/maku/dl`, 429 backoff (15→120 s, max 900 s, then 1 worker), `.mkv` through ffmpeg stdin, else `.ts` + `.vtt`; each episode is saved in the background while the next downloads.
+- `menus.rs`, `news.rs`, `order.rs`, `state.rs`: start menu, watchlist, following, news, history, watch order (`-W`), saved data.
+- `update.rs`: `-u` newest stable / `-U` newest prerelease, from GitHub releases tagged `maku-*`, picks the highest version; assets `maku-ish`, `maku-linux-x86_64`, planned `maku-windows-x86_64.exe`, `maku-macos-arm64`, `maku-macos-x86_64`.
+
+Saved data (`~/.local/state/maku/`) uses kari's plain-text formats (history: `anilist_id\tmal_id\tep\tcount\tmode\ttitle`, newest first). On first start maku imports `~/.local/state/kari/`. Lines that aren't UTF-8 are read as Latin-1.
+
+## iSH rules (hard-won, don't undo)
+
+- Build with `./build-ish.sh`: target **i586-unknown-linux-musl** with the crypto crates' **soft backends** (RUSTFLAGS cfgs). iSH's x86 emulator computes SSE2/MMX wrong or lacks it; the script fails if any `%xmm`/`%mm` instruction appears. No `ring`.
+- iSH rejects `SO_RCVTIMEO`/`SO_SNDTIMEO` (EINVAL): never set socket timeouts on Linux/x86 (ureq can't be used).
+- iSH lacks syscall 267 `clock_nanosleep` (App Store iSH kills the process: "Bad system call"). **Never call `std::thread::sleep`; use `ui::sleep`** (raw `nanosleep`). Check new syscalls with gdb `catch syscall` against ish-app/ish `kernel/calls.c`.
+- Starting processes is cheap on iSH; CPU work is expensive (ffmpeg remux of one episode ≈ 20 s, not fixable in maku).
+
+## Owner's preferences
+
+- **Ask before every `git push`** (and before releases, deleting releases/branches, anything on GitHub). Commit freely. One yes covers one push.
+- **Keep "Press Enter for the menu"** after an episode starts or fails: the menu must never hide the VLC link or an error.
+- The screen clears between menus and before each episode (`MAKU_NO_CLEAR` turns it off); messages said before a clear are repeated after it (`state::say`).
+- Explanations in plain language; the owner tests on real devices and reports back.
+- **Two READMEs, kept in sync:** `README.md` (English) and `README.es.md` (Spanish, for the owner's friends), switch link at the top. When adding platforms, give each platform a collapsible `<details><summary>` section (like ani-cli's README) so readers only open theirs.
+
+## Workflow
+
+- `main` = released code. **`maku-test-branch`** = work in progress for testing; test builds are published as GitHub **prereleases** `maku-<version>` (e.g. `3.1.0-alpha.1`) and installed with `maku -U`; `maku -u` goes back to stable. GitHub caches the releases list ~60 s.
+- `./build-release.sh` runs the tests and writes `dist/maku-ish` and `dist/maku-linux-x86_64`. Release: bump `Cargo.toml` version, build, merge to `main`, `gh release create maku-X.Y.Z dist/* --latest`.
+- `install.sh` (iSH via `wget`, Linux via `curl`) downloads `releases/latest/download/<asset>`.
+- Testing without a device: `MAKU_PLAYER=link` prints the stream; `MAKU_PLAYER=ish` on Linux runs the proxy path (check with ffmpeg or cvlc against the local URL); `MAKU_NO_FZF=1 MAKU_NO_CLEAR=1` and `script -qec` for scripted input; use a scratch `XDG_STATE_HOME`. Heavy test downloads get the PC rate-limited by the CDN (HTTP 429) for a while.
+
+## Windows plan (next step)
+
+- Build natively on Windows: `rustup` + `x86_64-pc-windows-msvc` (needs Visual Studio Build Tools) or `x86_64-pc-windows-gnu`. Asset name `maku-windows-x86_64.exe`; `update.rs` already renames the running exe away before replacing it.
+- To check/decide: data folders (currently `%USERPROFILE%\.local\state\maku`; maybe `%LOCALAPPDATA%\maku`), player lookup (mpv on PATH; VLC usually at `C:\Program Files\VideoLAN\VLC\vlc.exe`, not on PATH), `ui::read_line` (no `/dev/tty`; stdin fallback), fzf on Windows, ANSI colors (enabled in `ui::init`), ffmpeg via `winget install ffmpeg`, an installer (`install.ps1` for PowerShell), unsigned-exe SmartScreen warning, file names (Windows forbids `:*?"<>|`, already replaced by `safe_name`).
+- The proxy is not needed on desktop (mpv/VLC send the Referer themselves).

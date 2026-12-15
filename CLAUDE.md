@@ -68,7 +68,7 @@ Original plan, kept for reference:
 
 ## State at 2026-12-15 and handoff to a Linux session
 
-Branch `maku-test-branch` (version 3.1.0-alpha.1, prerelease `maku-3.1.0-alpha.1` holds `maku-ish`, `maku-linux-x86_64` (built 2026-12-15 on Linux) and an older `maku-windows-x86_64.exe`). `main` is still 3.0.0. Done and tested on the owner's Windows PC: Windows port (see above), sync (`src/sync.rs`, see the code map), mpv-first, console installer. Sync was tested against a local mock of the gist API (two scratch state dirs as two devices; see "Testing sync"), and on 2026-12-15 **with a real token between iPad (iSH) and Linux, both ways: works** (owner confirmed). Not yet tried with a real token on Windows.
+Branch `maku-test-branch` (version 3.1.0-alpha.1, prerelease `maku-3.1.0-alpha.1` holds `maku-ish`, `maku-linux-x86_64` (built 2026-12-15 on Linux) and an older `maku-windows-x86_64.exe`). `main` is still 3.0.0. Done and tested on the owner's Windows PC: Windows port (see above), sync (`src/sync.rs`, see the code map), mpv-first, console installer. Sync was tested against a local mock of the gist API (two scratch state dirs as two devices; see "Testing sync"), and on 2026-12-15 **with a real token between iPad (iSH) and Linux, both ways: works** (owner confirmed). Also confirmed on Windows (2026-12-15): sync works between Windows, Linux and iSH.
 
 **To do next, from Linux (in this order):**
 1. `git fetch && git checkout maku-test-branch && git pull --ff-only`, `cargo test --release` (22 tests must pass: they include the sync merge rules).

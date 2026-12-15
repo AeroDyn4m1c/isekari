@@ -24,6 +24,7 @@ Test devices of the owner: iPad (iSH), a Windows PC, a Samsung Android phone; a 
 - `proxy.rs`: local server for VLC on iSH (segments kept in memory, 2 prefetch workers, follows seeks, **waits instead of answering 404**: VLC treats 404 as the end).
 - `download.rs`: `-D`, 4 parallel workers, resume from `~/.cache/maku/dl`, 429 backoff (15→120 s, max 900 s, then 1 worker), `.mkv` through ffmpeg stdin, else `.ts` + `.vtt`; each episode is saved in the background while the next downloads.
 - `menus.rs`, `news.rs`, `order.rs`, `state.rs`: start menu, watchlist, following, news, history, watch order (`-W`), saved data.
+- `sync.rs`: `maku -S` / start menu `s`. Syncs history, watchlist, following through a secret gist (description "maku sync…", classic token with `gist` scope in `sync_token`, gist id in `sync_gist`). Per file it compares local, remote and the copy from the last sync (`.sync-base-*`): one side changed → take it (deletions travel); both → merge (history per anime id, newest `time` wins; lists union). History lines have an optional 7th field, the unix time. `MAKU_SYNC_API` points to a mock server for tests. Runs at start, when an episode starts, and at exit; failures are one line, never fatal.
 - `update.rs`: `-u` newest stable / `-U` newest prerelease, from GitHub releases tagged `maku-*`, picks the highest version; assets `maku-ish`, `maku-linux-x86_64`, planned `maku-windows-x86_64.exe`, `maku-macos-arm64`, `maku-macos-x86_64`.
 
 Saved data (`~/.local/state/maku/`) uses kari's plain-text formats (history: `anilist_id\tmal_id\tep\tcount\tmode\ttitle`, newest first). On first start maku imports `~/.local/state/kari/`. Lines that aren't UTF-8 are read as Latin-1.
@@ -50,7 +51,11 @@ Saved data (`~/.local/state/maku/`) uses kari's plain-text formats (history: `an
 - `install.sh` (iSH via `wget`, Linux via `curl`) downloads `releases/latest/download/<asset>`.
 - Testing without a device: `MAKU_PLAYER=link` prints the stream; `MAKU_PLAYER=ish` on Linux runs the proxy path (check with ffmpeg or cvlc against the local URL); `MAKU_NO_FZF=1 MAKU_NO_CLEAR=1` and `script -qec` for scripted input; use a scratch `XDG_STATE_HOME`. Heavy test downloads get the PC rate-limited by the CDN (HTTP 429) for a while.
 
-## Windows plan (next step)
+## Windows (in progress, tested on the owner's PC)
+
+Done in 3.1.0-alpha.1: builds natively (MSVC), data in `%LOCALAPPDATA%\maku` (cache `…\maku\cache`; `USERPROFILE` beats `HOME` so Git Bash and PowerShell agree), `ui::find_vlc` (Program Files), local date via `GetLocalTime`, `install.ps1`, `build-windows.ps1` (writes `dist/maku-windows-x86_64.exe`; Windows builds are made on Windows, then uploaded with the other assets). Still to verify on the PC: real mpv/VLC playback, fzf menus in Windows Terminal, `-D` with ffmpeg, `maku -u` replacing the running exe.
+
+Original plan, kept for reference:
 
 - Build natively on Windows: `rustup` + `x86_64-pc-windows-msvc` (needs Visual Studio Build Tools) or `x86_64-pc-windows-gnu`. Asset name `maku-windows-x86_64.exe`; `update.rs` already renames the running exe away before replacing it.
 - To check/decide: data folders (currently `%USERPROFILE%\.local\state\maku`; maybe `%LOCALAPPDATA%\maku`), player lookup (mpv on PATH; VLC usually at `C:\Program Files\VideoLAN\VLC\vlc.exe`, not on PATH), `ui::read_line` (no `/dev/tty`; stdin fallback), fzf on Windows, ANSI colors (enabled in `ui::init`), ffmpeg via `winget install ffmpeg`, an installer (`install.ps1` for PowerShell), unsigned-exe SmartScreen warning, file names (Windows forbids `:*?"<>|`, already replaced by `safe_name`).

@@ -2,7 +2,7 @@
 
 [English](README.md) | **Español**
 
-Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, o en **Linux** con mpv o VLC. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
+Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, o en **Windows** y **Linux** con mpv o VLC. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
 
 *maku* (幕) es el telón de un teatro, o un acto de una obra: el telón se levanta cuando empieza un episodio. Es el sucesor de isekari, reescrito en Rust, y está basado en la parte de anime de [kari](https://github.com/dhairya3391/kari), de Dhairya.
 
@@ -25,25 +25,56 @@ Los mensajes de maku están en inglés; aquí abajo se explica qué significa ca
 - **iSH Shell** (gratis, App Store)
 - **VLC for Mobile** (gratis, App Store)
 
+**Windows 10/11 (64 bits):** **mpv** o **VLC**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
+
 **Linux (64 bits):** **mpv** o **VLC**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
 
-Windows, macOS y Android llegarán más adelante.
+macOS y Android llegarán más adelante.
 
 ## Instalación
 
-**iPad / iPhone:** abre iSH y pega esto:
+Abre la sección de tu dispositivo.
+
+<details>
+<summary><b>iPad / iPhone (iSH)</b></summary>
+
+Abre iSH y pega esto:
 
 ```sh
 wget -qO- https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | sh
 ```
 
-**Linux:**
+El instalador descarga el programa maku en `/usr/local/bin` e instala `fzf` para los menús.
+
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
+
+Si no tienes reproductor, instálalo una vez: `winget install VideoLAN.VLC` (o `winget install mpv`). Después, en PowerShell o Windows Terminal:
+
+```powershell
+irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.ps1 | iex
+```
+
+Pone `maku.exe` en `%LOCALAPPDATA%\Programs\maku` y añade esa carpeta al PATH; abre una ventana de terminal nueva al terminar. Opcional: `winget install fzf` (menús más cómodos) y `winget install ffmpeg` (descargas como `.mkv`). Funciona en PowerShell, cmd y Git Bash.
+
+maku encuentra VLC aunque VLC no esté en el PATH. Tus datos están en `%LOCALAPPDATA%\maku`.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
 
 ```sh
 curl -sL https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | sh
 ```
 
-El instalador descarga el programa maku adecuado para tu dispositivo en `/usr/local/bin` (o en `~/.local/bin` si no se puede escribir ahí) y, en iSH, instala `fzf` para los menús. maku es un único archivo y no necesita nada más.
+El instalador descarga el programa maku en `/usr/local/bin` (o en `~/.local/bin` si no se puede escribir ahí).
+
+</details>
+
+maku es un único archivo y no necesita nada más.
 
 **Actualizar:** `maku -u`.
 
@@ -62,6 +93,7 @@ maku -W "my hero academia"  # orden para verla: temporadas, películas, OVAs, sp
 maku -f frieren      # seguir un anime para recibir noticias (maku -f sin nombre abre la lista)
 maku -n              # noticias de los animes que sigues
 maku -D frieren 1-12 # descargar los episodios 1-12 (ver "Descargar para ver sin conexión")
+maku -S              # sincronizar con tus otros dispositivos (ver "Sincronizar entre dispositivos")
 maku -u              # actualizar maku
 maku -h              # todas las opciones
 ```
@@ -73,7 +105,7 @@ En el iPad / iPhone:
 3. **Toca el recuadro verde "Tap here to open in VLC"** (toca aquí para abrir en VLC). VLC se abre y empieza a reproducir, con subtítulos en inglés si es la versión subtitulada.
 4. Cuando termines, vuelve a iSH, pulsa **Enter** y elige una opción: **next** (siguiente), **replay** (repetir), **previous** (anterior), **select** (elegir episodio), **switch to dub/sub** (cambiar a doblado/subtitulado), **quality** (calidad), **search** (buscar otro anime), **start menu** (menú de inicio) o **quit** (salir).
 
-En Linux el episodio se abre directamente en mpv (o VLC), y el mismo menú aparece en la terminal.
+En Windows y Linux el episodio se abre directamente en mpv (o VLC), y el mismo menú aparece en la terminal.
 
 ### La primera vez en iPad / iPhone: permite el acceso a la ubicación
 
@@ -102,6 +134,15 @@ Number, letter, or an anime name to search (Enter quits):
 - **f, Following (siguiendo):** cuando empiezas el último episodio disponible, maku pregunta si quieres seguir ese anime. En esta lista, escribe un nombre para buscar y seguir cualquier anime (también los que viste en otro sitio), `a` añade uno de tu historial y `d2` deja de seguir la entrada 2.
 - **n, News (noticias):** revisa todo lo que sigues de una vez y muestra solo lo nuevo: episodios nuevos, temporadas nuevas, y películas, especiales y OVAs. Las temporadas que no has visto siguen en la lista hasta que las veas o las descartes. Las películas y especiales que ya existían cuando empezaste a seguir el anime no cuentan como noticia. Si no hay nada, dice "Nothing new." (nada nuevo). El menú de inicio muestra `News (15, 2 new!)` en verde solo para lo que todavía no has visto en Noticias. maku también lo revisa solo una vez al día, la primera vez que abres el menú de inicio.
 - **h, All history (historial):** todo tu historial. Un número sigue con ese anime, y `d2` borra la entrada 2 del historial.
+
+## Sincronizar entre dispositivos
+
+Empieza un episodio en el iPad y sigue en el PC. maku mantiene igual en todos tus dispositivos el **historial, la lista de pendientes y las series que sigues**, usando un **gist privado** (una nota secreta) de tu propia cuenta de GitHub. Nadie más lo ve, y para esto maku solo habla con GitHub.
+
+En cada dispositivo ejecuta `maku -S` (o pulsa `s` en el menú de inicio) y sigue los pasos: crea un token en <https://github.com/settings/tokens/new> (un token *classic* con solo la casilla **gist** marcada), pégalo y listo. El primer dispositivo crea el gist; los demás lo encuentran solos. Después maku sincroniza por sí mismo al abrirse, al empezar un episodio y al salir.
+
+- Si los dos dispositivos cambiaron algo, gana el anime visto más recientemente; las listas se juntan. Lo que quitas en un dispositivo se quita también en el otro.
+- Volver a ejecutar `maku -S` sincroniza al momento, o desconecta el dispositivo (`d`). El token se guarda en la carpeta de datos de maku (en Linux/iSH solo lo puedes leer tú); para anularlo, bórralo en <https://github.com/settings/tokens>.
 
 ## Orden para ver una serie
 
@@ -185,7 +226,7 @@ Se configuran con variables de entorno, por ejemplo en `~/.profile`:
 | `MAKU_NO_KEEPALIVE` | | ponla para no usar el truco de la ubicación |
 | `MAKU_DEBUG` | | ponla para ver cuánto tarda cada paso |
 
-Tu historial, lista de pendientes, series que sigues y noticias están en `~/.local/state/maku/`.
+Tu historial, lista de pendientes, series que sigues y noticias están en `~/.local/state/maku/` (Windows: `%LOCALAPPDATA%\maku`).
 
 ## Problemas frecuentes
 
@@ -204,8 +245,10 @@ Tu historial, lista de pendientes, series que sigues y noticias están en `~/.lo
 ```sh
 cargo build --release        # este ordenador
 ./build-ish.sh               # iSH (necesita: rustup target add i586-unknown-linux-musl)
-./build-release.sh           # todos los archivos de la versión en dist/
+./build-release.sh           # archivos de iSH y Linux en dist/
 ```
+
+En Windows (rustup + Visual Studio Build Tools): `powershell -File build-windows.ps1`.
 
 ## Créditos
 

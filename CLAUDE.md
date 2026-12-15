@@ -90,3 +90,9 @@ Branch `maku-test-branch` (version 3.1.0-alpha.1, prerelease `maku-3.1.0-alpha.1
 **Line endings:** `.gitattributes` forces LF, so Windows and Linux don't produce phantom diffs ("CRLF will be replaced by LF" warnings on Windows are harmless).
 
 **Git hygiene across machines:** only one machine edits at a time. Before starting: `git pull --ff-only`. Before switching machine: commit, and push once the owner says yes. If `pull --ff-only` refuses, the two machines diverged: stop and ask, don't merge blindly.
+
+## Windows results and handoff to Android on Linux (2026-12-15)
+
+Windows is verified on the owner's PC with the 3.1.0-alpha.1 exe (prerelease asset replaced with the mpv-first build): mpv playback, `-D` with ffmpeg (up to 100 MB/s, correct file type), sync with the real token between Windows, Linux and iSH. Not testable until a newer version exists: `maku -U`/`-u` replacing the running exe (bump to `3.1.0-alpha.2` with the next change). `maku -u` says "No stable maku release yet" on Windows because stable 3.0.0 has no Windows asset; it goes away with 3.1.0.
+
+**Next: Android (Termux), done on Linux** (owner's choice). Ideas: cross-compile `aarch64-unknown-linux-musl` (crypto is plain Rust, should need no NDK; fallback: build in Termux with `pkg install rust`), new asset `maku-android-arm64`, teach `install.sh` and `update.rs` to pick it on aarch64/Termux, Termux install section (EN+ES READMEs), player via `pkg install mpv` or mpv-android/`termux-open`. The owner tests on a Samsung phone. Before starting: `git pull --ff-only`.

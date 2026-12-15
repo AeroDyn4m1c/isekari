@@ -25,7 +25,7 @@ Test devices of the owner: iPad (iSH), a Windows PC, a Samsung Android phone; a 
 - `download.rs`: `-D`, 4 parallel workers, resume from `~/.cache/maku/dl`, 429 backoff (15→120 s, max 900 s, then 1 worker), `.mkv` through ffmpeg stdin, else `.ts` + `.vtt`; each episode is saved in the background while the next downloads.
 - `menus.rs`, `news.rs`, `order.rs`, `state.rs`: start menu, watchlist, following, news, history, watch order (`-W`), saved data.
 - `sync.rs`: `maku -S` / start menu `s`. Syncs history, watchlist, following through a secret gist (description "maku sync…", classic token with `gist` scope in `sync_token`, gist id in `sync_gist`). Per file it compares local, remote and the copy from the last sync (`.sync-base-*`): one side changed → take it (deletions travel); both → merge (history per anime id, newest `time` wins; lists union). History lines have an optional 7th field, the unix time. `MAKU_SYNC_API` points to a mock server for tests. Runs at start, when an episode starts, and at exit; failures are one line, never fatal.
-- `update.rs`: `-u` newest stable / `-U` newest prerelease, from GitHub releases tagged `maku-*`, picks the highest version; assets `maku-ish`, `maku-linux-x86_64`, planned `maku-windows-x86_64.exe`, `maku-macos-arm64`, `maku-macos-x86_64`.
+- `update.rs`: `-u` newest stable / `-U` newest prerelease, from GitHub releases tagged `maku-*`, picks the highest version; assets `maku-ish`, `maku-linux-x86_64`, `maku-windows-x86_64.exe`, planned `maku-macos-arm64`, `maku-macos-x86_64`.
 
 Saved data (`~/.local/state/maku/`) uses kari's plain-text formats (history: `anilist_id\tmal_id\tep\tcount\tmode\ttitle`, newest first). On first start maku imports `~/.local/state/kari/`. Lines that aren't UTF-8 are read as Latin-1.
 
@@ -44,6 +44,10 @@ Saved data (`~/.local/state/maku/`) uses kari's plain-text formats (history: `an
 - Explanations in plain language; the owner tests on real devices and reports back.
 - **Two READMEs, kept in sync:** `README.md` (English) and `README.es.md` (Spanish, for the owner's friends), switch link at the top. When adding platforms, give each platform a collapsible `<details><summary>` section (like ani-cli's README) so readers only open theirs.
 
+- **mpv is the main player on every platform except iSH** (VLC there, no other app exists on iOS). VLC is only a fallback when mpv is missing. Installers add mpv (`install.ps1`: winget `shinchiro.mpv`; `install.sh`: prints the apt/dnf/pacman command).
+- **Everything installable from the console** (one-liners, no manual downloads). Windows: `install.ps1` (also installs fzf and ffmpeg via winget; `MAKU_TEST=1` for the newest prerelease, `MAKU_NO_DEPS`, `MAKU_NO_PATH`, `MAKU_INSTALL_DIR`).
+- README dropdowns (`<details>`) are wanted **only in the Install section** (one per platform); everything else stays generic with platform differences inline.
+
 ## Workflow
 
 - `main` = released code. **`maku-test-branch`** = work in progress for testing; test builds are published as GitHub **prereleases** `maku-<version>` (e.g. `3.1.0-alpha.1`) and installed with `maku -U`; `maku -u` goes back to stable. GitHub caches the releases list ~60 s.
@@ -60,3 +64,22 @@ Original plan, kept for reference:
 - Build natively on Windows: `rustup` + `x86_64-pc-windows-msvc` (needs Visual Studio Build Tools) or `x86_64-pc-windows-gnu`. Asset name `maku-windows-x86_64.exe`; `update.rs` already renames the running exe away before replacing it.
 - To check/decide: data folders (currently `%USERPROFILE%\.local\state\maku`; maybe `%LOCALAPPDATA%\maku`), player lookup (mpv on PATH; VLC usually at `C:\Program Files\VideoLAN\VLC\vlc.exe`, not on PATH), `ui::read_line` (no `/dev/tty`; stdin fallback), fzf on Windows, ANSI colors (enabled in `ui::init`), ffmpeg via `winget install ffmpeg`, an installer (`install.ps1` for PowerShell), unsigned-exe SmartScreen warning, file names (Windows forbids `:*?"<>|`, already replaced by `safe_name`).
 - The proxy is not needed on desktop (mpv/VLC send the Referer themselves).
+
+## State at 2026-12-15 and handoff to a Linux session
+
+Branch `maku-test-branch` (version 3.1.0-alpha.1, prerelease `maku-3.1.0-alpha.1` holds only `maku-windows-x86_64.exe`). `main` is still 3.0.0. Done and tested on the owner's Windows PC: Windows port (see above), sync (`src/sync.rs`, see the code map), mpv-first, console installer. Sync was tested against a local mock of the gist API (two scratch state dirs as two devices; see "Testing sync"), **not yet with a real token** and **not yet on iSH/Linux**.
+
+**To do next, from Linux (in this order):**
+1. `git fetch && git checkout maku-test-branch && git pull --ff-only`, `cargo test --release` (22 tests must pass: they include the sync merge rules).
+2. Build the Linux and iSH files with `./build-release.sh` (the Windows PC can't: no WSL/Docker). Check `build-ish.sh` still finds no `%xmm`/`%mm` instructions with the new code. `sync.rs` uses only the existing HTTP client, serde_json and std, so it should build with the soft crypto backends; the sync request path (TLS to api.github.com) must still be tried on a real iPad.
+3. Upload the files to the existing prerelease (this needs the owner's yes, as every GitHub action): `gh release upload maku-3.1.0-alpha.1 dist/maku-ish dist/maku-linux-x86_64`. The Windows exe in that release is older than the latest commits (mpv-first); rebuild it on Windows with `build-windows.ps1` and re-upload with `--clobber` before announcing a final test.
+4. Real sync test with the owner: iPad (`maku -U`, then `maku -S`) and PC or Linux (`maku -S`), same GitHub account, classic token with only the `gist` scope. Watch an episode on one device, open the start menu on the other: it should offer the next episode. Check that removing a watchlist entry on one device removes it on the other, and that a failed network leaves one line, not a crash.
+5. Idea, not started: a GitHub Actions workflow that builds all three files on a tag, so releases don't depend on which PC the owner has.
+
+**Testing sync without a token:** `MAKU_SYNC_API=http://127.0.0.1:PORT` points maku to a mock server (GET `/gists?...`, GET/PATCH `/gists/ID`, POST `/gists`, `Authorization: Bearer tok`; a ~40-line Python `http.server` is enough). Run two copies with different `XDG_STATE_HOME` folders, one `maku -S` each (the token is read from stdin), then edit `history` / `watchlist` on one side and run `maku -S` (Enter) on both. Sync state per device: `sync_token`, `sync_gist`, `.sync-base-history|watchlist|following` in maku's data folder.
+
+**Sync rules to keep:** never print the token; sync failures never stop maku; the history line stays kari-compatible (the unix time is an optional 7th field); a file that was never synced here is merged, never overwritten.
+
+**Line endings:** `.gitattributes` forces LF, so Windows and Linux don't produce phantom diffs ("CRLF will be replaced by LF" warnings on Windows are harmless).
+
+**Git hygiene across machines:** only one machine edits at a time. Before starting: `git pull --ff-only`. Before switching machine: commit, and push once the owner says yes. If `pull --ff-only` refuses, the two machines diverged: stop and ask, don't merge blindly.

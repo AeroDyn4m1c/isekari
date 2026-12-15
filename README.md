@@ -2,7 +2,7 @@
 
 **English** | [Español](README.es.md)
 
-Stream anime from the terminal on your **iPad / iPhone** and watch it in **VLC**, or on **Windows** and **Linux** in mpv or VLC. No Mac, no browser, nothing to download unless you want to.
+Stream anime from the terminal on your **iPad / iPhone** and watch it in **VLC**, or on **Windows** and **Linux** in **mpv**. No Mac, no browser, nothing to download unless you want to.
 
 *maku* (幕) is the curtain of a theater, or one act of a play: the curtain rises when an episode starts. It's the successor of isekari, rewritten in Rust, and it's based on the anime part of [kari](https://github.com/dhairya3391/kari) by Dhairya.
 
@@ -23,9 +23,9 @@ Ready: first segment 790 KB in 0.4s, buffering ahead in the background.
 - **iSH Shell** (free, App Store)
 - **VLC for Mobile** (free, App Store)
 
-**Windows 10/11 (64-bit):** **mpv** or **VLC**. Optional: `fzf` for nicer menus, `ffmpeg` for downloads as `.mkv`.
+**Windows 10/11 (64-bit):** **mpv** (the installer adds it). Optional: `fzf` for nicer menus, `ffmpeg` for downloads as `.mkv`.
 
-**Linux (64-bit):** **mpv** or **VLC**. Optional: `fzf` for nicer menus, `ffmpeg` for downloads as `.mkv`.
+**Linux (64-bit):** **mpv**. Optional: `fzf` for nicer menus, `ffmpeg` for downloads as `.mkv`.
 
 macOS and Android are coming.
 
@@ -55,7 +55,7 @@ Everything is installed from the console, no files to download by hand. In Power
 irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.ps1 | iex
 ```
 
-It installs `maku.exe` in `%LOCALAPPDATA%\Programs\maku` (and adds that folder to your PATH), and, through `winget`, whatever is missing: **VLC** (player), **fzf** (nicer menus) and **ffmpeg** (downloads as `.mkv`). Then open a new terminal window and run `maku`. Works in PowerShell, cmd and Git Bash.
+It installs `maku.exe` in `%LOCALAPPDATA%\Programs\maku` (and adds that folder to your PATH), and, through `winget`, whatever is missing: **mpv** (player), **fzf** (nicer menus) and **ffmpeg** (downloads as `.mkv`). Then open a new terminal window and run `maku`. Works in PowerShell, cmd and Git Bash.
 
 Test version: `$env:MAKU_TEST=1; irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/maku-test-branch/install.ps1 | iex`. To skip the extra programs, set `$env:MAKU_NO_DEPS=1` first.
 
@@ -105,7 +105,7 @@ On the iPad / iPhone:
 3. **Tap the green "Tap here to open in VLC" box.** VLC opens and starts playing, with English subtitles in sub mode.
 4. When you're done, switch back to iSH and press **Enter**, then choose **next**, **replay**, **previous**, **select**, **switch to dub/sub**, **quality**, **search**, **start menu** or **quit**.
 
-On Windows and Linux the episode opens in mpv (or VLC) directly, and the same menu appears in the terminal.
+On Windows and Linux the episode opens in mpv directly (VLC is used only when mpv isn't installed), and the same menu appears in the terminal.
 
 ### First run on iPad / iPhone: allow location access
 
@@ -202,7 +202,7 @@ maku follows the anime pipeline of the original kari's AniCine provider:
 
 The stream's CDN refuses any request without a `Referer` header, and VLC for iOS can't send one. On iSH, maku therefore runs a small local server on `127.0.0.1:8642`: VLC plays from it, and maku downloads the video pieces itself (with the header), a little ahead of where VLC is, and keeps them in memory. When VLC asks for a piece that isn't there yet, for example after skipping ahead, the server waits for it instead of answering "not found", because VLC would treat that as the end of the video. That's why iSH has to stay alive in the background while VLC plays.
 
-On Linux, maku skips the local server and starts mpv or VLC directly with the headers.
+On Linux, maku skips the local server and starts mpv directly with the headers (VLC if there is no mpv).
 
 maku is written in Rust and is one self-contained program. The iSH build targets older 32-bit processors (i586) and uses plain-Rust encryption, because iSH's emulator gets some modern processor instructions wrong.
 

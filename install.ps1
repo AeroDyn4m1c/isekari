@@ -59,8 +59,7 @@ if (-not $env:MAKU_NO_DEPS) {
     if (-not (Has 'winget')) {
         Write-Host 'winget not found: install a player (VLC or mpv) yourself; fzf and ffmpeg are optional.'
     } else {
-        $vlc = (Test-Path "$env:ProgramFiles\VideoLAN\VLC\vlc.exe") -or (Test-Path "${env:ProgramFiles(x86)}\VideoLAN\VLC\vlc.exe")
-        if (-not (Has 'mpv') -and -not $vlc) { Get-Winget 'VideoLAN.VLC' 'VLC (player)' }
+        if (-not (Has 'mpv')) { Get-Winget 'shinchiro.mpv' 'mpv (player)' }
         if (-not (Has 'fzf')) { Get-Winget 'junegunn.fzf' 'fzf (nicer menus)' }
         if (-not (Has 'ffmpeg')) { Get-Winget 'Gyan.FFmpeg' 'ffmpeg (downloads as .mkv)' }
     }

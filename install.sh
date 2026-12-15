@@ -46,6 +46,14 @@ if ! command -v fzf >/dev/null 2>&1; then
         echo "Tip: install fzf for nicer menus (maku uses numbered menus without it)."
     fi
 fi
+if [ -z "$ish" ] && ! command -v mpv >/dev/null 2>&1; then
+    if command -v apt >/dev/null 2>&1; then pm="sudo apt install mpv"
+    elif command -v dnf >/dev/null 2>&1; then pm="sudo dnf install mpv"
+    elif command -v pacman >/dev/null 2>&1; then pm="sudo pacman -S mpv"
+    elif command -v zypper >/dev/null 2>&1; then pm="sudo zypper install mpv"
+    else pm="install mpv with your package manager"; fi
+    echo "maku plays episodes in mpv. Install it: $pm"
+fi
 command -v ffmpeg >/dev/null 2>&1 ||
     echo "Optional: install ffmpeg to save downloads as .mkv with subtitles inside (iSH: apk add ffmpeg, about 100 MB)."
 

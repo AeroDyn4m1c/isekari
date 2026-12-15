@@ -1,4 +1,4 @@
-//! maku: stream anime from the terminal and watch it in VLC or mpv.
+//! maku: stream anime from the terminal and watch it in mpv (VLC on iPad/iPhone).
 //! Successor of isekari (kari for iSH), itself a port of the anime part of
 //! kari by Dhairya (https://github.com/dhairya3391/kari, MIT).
 
@@ -84,7 +84,7 @@ fn detect_player() -> Player {
 
 fn usage() {
     println!(
-        "maku {VERSION} - stream anime in VLC or mpv from the terminal
+        "maku {VERSION} - stream anime in mpv (VLC on iPad/iPhone) from the terminal
 
 Usage: maku [options] [anime]
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | **Español**
 
-Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, o en **Windows** y **Linux** con mpv o VLC. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
+Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, o en **Windows** y **Linux** con **mpv**. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
 
 *maku* (幕) es el telón de un teatro, o un acto de una obra: el telón se levanta cuando empieza un episodio. Es el sucesor de isekari, reescrito en Rust, y está basado en la parte de anime de [kari](https://github.com/dhairya3391/kari), de Dhairya.
 
@@ -25,9 +25,9 @@ Los mensajes de maku están en inglés; aquí abajo se explica qué significa ca
 - **iSH Shell** (gratis, App Store)
 - **VLC for Mobile** (gratis, App Store)
 
-**Windows 10/11 (64 bits):** **mpv** o **VLC**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
+**Windows 10/11 (64 bits):** **mpv** (el instalador lo añade). Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
 
-**Linux (64 bits):** **mpv** o **VLC**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
+**Linux (64 bits):** **mpv**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
 
 macOS y Android llegarán más adelante.
 
@@ -57,7 +57,7 @@ Todo se instala desde la consola, sin descargar archivos a mano. En PowerShell o
 irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.ps1 | iex
 ```
 
-Instala `maku.exe` en `%LOCALAPPDATA%\Programs\maku` (y añade esa carpeta al PATH) y, con `winget`, lo que falte: **VLC** (reproductor), **fzf** (menús más cómodos) y **ffmpeg** (descargas como `.mkv`). Después abre una ventana de terminal nueva y ejecuta `maku`. Funciona en PowerShell, cmd y Git Bash.
+Instala `maku.exe` en `%LOCALAPPDATA%\Programs\maku` (y añade esa carpeta al PATH) y, con `winget`, lo que falte: **mpv** (reproductor), **fzf** (menús más cómodos) y **ffmpeg** (descargas como `.mkv`). Después abre una ventana de terminal nueva y ejecuta `maku`. Funciona en PowerShell, cmd y Git Bash.
 
 Versión de prueba: `$env:MAKU_TEST=1; irm https://raw.githubusercontent.com/AeroDyn4m1c/maku/maku-test-branch/install.ps1 | iex`. Para no instalar los programas extra, escribe antes `$env:MAKU_NO_DEPS=1`.
 
@@ -107,7 +107,7 @@ En el iPad / iPhone:
 3. **Toca el recuadro verde "Tap here to open in VLC"** (toca aquí para abrir en VLC). VLC se abre y empieza a reproducir, con subtítulos en inglés si es la versión subtitulada.
 4. Cuando termines, vuelve a iSH, pulsa **Enter** y elige una opción: **next** (siguiente), **replay** (repetir), **previous** (anterior), **select** (elegir episodio), **switch to dub/sub** (cambiar a doblado/subtitulado), **quality** (calidad), **search** (buscar otro anime), **start menu** (menú de inicio) o **quit** (salir).
 
-En Windows y Linux el episodio se abre directamente en mpv (o VLC), y el mismo menú aparece en la terminal.
+En Windows y Linux el episodio se abre directamente en mpv (VLC solo se usa si mpv no está instalado), y el mismo menú aparece en la terminal.
 
 ### La primera vez en iPad / iPhone: permite el acceso a la ubicación
 

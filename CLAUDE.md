@@ -53,7 +53,7 @@ Saved data (`~/.local/state/maku/`) uses kari's plain-text formats (history: `an
 
 ## Windows (in progress, tested on the owner's PC)
 
-Done in 3.1.0-alpha.1: builds natively (MSVC), data in `%LOCALAPPDATA%\maku` (cache `…\maku\cache`; `USERPROFILE` beats `HOME` so Git Bash and PowerShell agree), `ui::find_vlc` (Program Files), local date via `GetLocalTime`, `install.ps1`, `build-windows.ps1` (writes `dist/maku-windows-x86_64.exe`; Windows builds are made on Windows, then uploaded with the other assets). Still to verify on the PC: real mpv/VLC playback, fzf menus in Windows Terminal, `-D` with ffmpeg, `maku -u` replacing the running exe.
+Done in 3.1.0-alpha.1: builds natively (MSVC), data in `%LOCALAPPDATA%\maku` (cache `…\maku\cache`; `USERPROFILE` beats `HOME` so Git Bash and PowerShell agree), `ui::find_vlc` (Program Files; VLC is only the fallback, mpv is the main player on every platform except iSH; `install.ps1` installs `shinchiro.mpv` via winget), local date via `GetLocalTime`, `install.ps1`, `build-windows.ps1` (writes `dist/maku-windows-x86_64.exe`; Windows builds are made on Windows, then uploaded with the other assets). Still to verify on the PC: real mpv/VLC playback, fzf menus in Windows Terminal, `-D` with ffmpeg, `maku -u` replacing the running exe.
 
 Original plan, kept for reference:
 

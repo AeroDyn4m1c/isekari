@@ -112,3 +112,5 @@ Launch order (each GitHub step needs the owner's yes):
 2. **Windows PC:** `git checkout main && git pull --ff-only`, `powershell -File build-windows.ps1` (must print version 3.1.0), `gh release upload maku-3.1.0 dist\maku-windows-x86_64.exe`, then publish it: `gh release edit maku-3.1.0 --draft=false --latest`. Check: `maku -u` on the PC goes from 3.1.0-alpha.1 to 3.1.0 (first real test of the exe replacing itself).
 3. Then on any machine: `maku -u` on iPad/Linux/phone, and the AUR package can be bumped to 3.1.0 (see AUR notes) once the owner has an AUR account.
 Between steps 1 and 2, `install.sh` on main points to releases/latest = 3.0.0, which has no Android file: publish soon after merging.
+
+**Launched 2026-12-16:** `maku-3.1.0` is published as latest with all four files (Windows exe built on the PC, 23 tests passed). `maku -u` on the PC updated 3.1.0-alpha.1 → 3.1.0, replacing its own exe (leaves `maku.old` beside it). Still open from step 3: `maku -u` on iPad/Linux/phone, and the AUR package once the owner has an AUR account.

@@ -2,7 +2,7 @@
 
 [English](README.md) | **Español**
 
-Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, o en **Windows** y **Linux** con **mpv**. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
+Mira anime desde la terminal en tu **iPad / iPhone** con **VLC**, en **Android** con la app **mpv**, o en **Windows** y **Linux** con **mpv**. Sin Mac, sin navegador y sin descargar nada, salvo que tú quieras.
 
 *maku* (幕) es el telón de un teatro, o un acto de una obra: el telón se levanta cuando empieza un episodio. Es el sucesor de isekari, reescrito en Rust, y está basado en la parte de anime de [kari](https://github.com/dhairya3391/kari), de Dhairya.
 
@@ -29,7 +29,11 @@ Los mensajes de maku están en inglés; aquí abajo se explica qué significa ca
 
 **Linux (64 bits):** **mpv**. Opcional: `fzf` para menús más cómodos y `ffmpeg` para guardar las descargas como `.mkv`.
 
-macOS y Android llegarán más adelante.
+**Android (móviles y tablets de 64 bits):**
+- **Termux** (gratis, desde [F-Droid](https://f-droid.org/packages/com.termux/); la versión de Play Store está anticuada)
+- **mpv** (gratis, Play Store, de Ilya Zhuravlev), o VLC
+
+macOS llegará más adelante.
 
 ## Instalación
 
@@ -45,6 +49,24 @@ wget -qO- https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | s
 ```
 
 El instalador descarga el programa maku en `/usr/local/bin` e instala `fzf` para los menús.
+
+</details>
+
+<details>
+<summary><b>Android (Termux)</b></summary>
+
+Abre Termux y pega:
+
+```sh
+pkg update && pkg upgrade
+curl -sL https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | sh
+```
+
+El instalador pone maku en Termux e instala `fzf` para los menús. Los episodios se abren en la app **mpv** (o VLC): la primera vez, Android te pregunta con qué app abrirlos; elígela y toca **Siempre**.
+
+Para descargar, deja una vez que Termux use el almacenamiento del móvil con `termux-setup-storage`, e instala ffmpeg para los archivos `.mkv` con `pkg install ffmpeg`.
+
+Si un episodio se para mientras Termux está en segundo plano, pon el uso de batería de Termux en **Sin restricciones** (Ajustes › Aplicaciones › Termux › Batería).
 
 </details>
 
@@ -187,9 +209,9 @@ Cada episodio se guarda como `<título> - Episode 05 (sub).mkv`, con los subtít
 mkdir -p /mnt/vlc && mount -t ios . /mnt/vlc
 ```
 
-En la ventana que se abre, elige **En mi iPhone** (o **En mi iPad**) › **VLC**. iSH puede olvidarlo después de reiniciarse; maku te avisa cuando tengas que volver a ejecutar la línea `mount`. En Linux, las descargas van a `~/Downloads/maku`.
+En la ventana que se abre, elige **En mi iPhone** (o **En mi iPad**) › **VLC**. iSH puede olvidarlo después de reiniciarse; maku te avisa cuando tengas que volver a ejecutar la línea `mount`. En Android, las descargas van a la carpeta **Download/maku** del móvil (antes ejecuta una vez `termux-setup-storage`; maku te lo recuerda); en Linux y Windows, a `Downloads/maku`.
 
-**Para archivos .mkv, instala ffmpeg una vez:** `apk add ffmpeg` en iSH (unos 100 MB). Sin ffmpeg, maku guarda un vídeo `.ts` con un archivo de subtítulos `.vtt` aparte. En iSH, ffmpeg tarda unos 20 segundos por episodio.
+**Para archivos .mkv, instala ffmpeg una vez:** `apk add ffmpeg` en iSH (unos 100 MB), `pkg install ffmpeg` en Android. Sin ffmpeg, maku guarda un vídeo `.ts` con un archivo de subtítulos `.vtt` aparte. En iSH, ffmpeg tarda unos 20 segundos por episodio.
 
 Para descargar, iSH tiene que seguir funcionando, igual que al reproducir: déjalo abierto, o permite el acceso a la ubicación (ver arriba) y cambia a otras apps. Si una descarga se interrumpe, vuelve a ejecutar el mismo comando: sigue donde se quedó y se salta los episodios que ya están guardados.
 
@@ -204,7 +226,9 @@ maku sigue el mismo camino que el proveedor AniCine del kari original:
 
 El servidor de vídeo rechaza cualquier petición sin la cabecera `Referer`, y VLC para iOS no puede enviarla. Por eso, en iSH, maku tiene un pequeño servidor local en `127.0.0.1:8642`: VLC reproduce desde ahí, y maku descarga los trozos de vídeo él mismo (con la cabecera), un poco por delante de donde va VLC, y los guarda en memoria. Si VLC pide un trozo que todavía no está, por ejemplo al adelantar, el servidor espera a tenerlo en vez de responder "no encontrado", porque VLC lo tomaría como el final del vídeo. Por eso iSH tiene que seguir vivo en segundo plano mientras VLC reproduce.
 
-En Linux, maku no necesita el servidor local y abre mpv o VLC directamente con las cabeceras.
+Android usa el mismo servidor local: allí las apps de vídeo tampoco pueden enviar la cabecera. maku abre el episodio en la app que elegiste (mpv o VLC), con los subtítulos como una pista dentro del vídeo, y mantiene Termux despierto mientras lo ves.
+
+En Windows y Linux, maku no necesita el servidor local y abre mpv directamente con las cabeceras (VLC si no hay mpv).
 
 maku está escrito en Rust y es un único programa sin dependencias. La versión para iSH está hecha para procesadores antiguos de 32 bits (i586) y usa cifrado escrito en Rust puro, porque el emulador de iSH calcula mal algunas instrucciones de procesadores modernos.
 
@@ -217,11 +241,11 @@ Se configuran con variables de entorno, por ejemplo en `~/.profile`:
 | `MAKU_MODE` | `sub` | `sub` (subtitulado) o `dub` (doblado) |
 | `MAKU_QUALITY` | `best` | `best`, `worst`, `1080`, `720`, `480`, `360` |
 | `MAKU_SUB_LANG` | `English` | idioma de los subtítulos (`Spanish`, `French`, ...) o `none` (sin subtítulos) |
-| `MAKU_PLAYER` | auto | `ish`, `mpv`, `vlc` o `link` (solo muestra la dirección del vídeo) |
-| `MAKU_PORT` | `8642` | puerto del servidor local (iSH) |
+| `MAKU_PLAYER` | auto | `ish`, `android`, `mpv`, `vlc` o `link` (solo muestra la dirección del vídeo) |
+| `MAKU_PORT` | `8642` | puerto del servidor local (iSH, Android) |
 | `MAKU_AHEAD` | `20` | trozos de vídeo (unos segundos cada uno) que se cargan por delante de VLC |
 | `MAKU_PARALLEL` | `2` | trozos que se descargan a la vez al reproducir |
-| `MAKU_DOWNLOAD_DIR` | `/mnt/vlc` en iSH | dónde guarda `-D` los episodios |
+| `MAKU_DOWNLOAD_DIR` | `/mnt/vlc` en iSH, `Download/maku` en Android | dónde guarda `-D` los episodios |
 | `MAKU_DL_PARALLEL` | `4` | trozos que `-D` descarga a la vez |
 | `MAKU_NO_FZF` | | ponla para usar menús numerados en vez de fzf |
 | `MAKU_NO_CLEAR` | | ponla para que no se limpie la pantalla |
@@ -233,6 +257,8 @@ Tu historial, lista de pendientes, series que sigues y noticias están en `~/.lo
 ## Problemas frecuentes
 
 - **VLC se abre pero no reproduce nada, o se para a los pocos segundos.** iSH se suspendió. Permite el acceso a la ubicación para iSH (Ajustes → iSH → Ubicación → **Siempre**) y no cierres iSH del todo mientras ves algo. Para ver qué hizo el servidor local: `tail -30 ~/.cache/maku/proxy.log`.
+- **Android: el episodio se para al rato.** Samsung y otros móviles cierran las apps en segundo plano para ahorrar batería. Pon el uso de batería de Termux en **Sin restricciones** (Ajustes › Aplicaciones › Termux › Batería).
+- **Android: no hay subtítulos.** Si maku dijo "Subtitles could not be loaded" (no se pudieron cargar los subtítulos), vuelve a poner el episodio. Si no, toca el botón de subtítulos del reproductor y elige la pista (VLC la deja apagada al principio).
 - **"Could not download the first video segments"** (no se pudieron descargar los primeros trozos): el servidor de vídeo no entregó el principio del episodio. Puede que tu Wi-Fi o tu proveedor de internet lo bloquee; prueba con otra red.
 - **Al adelantar se queda parado un momento.** maku solo descarga un poco por delante de VLC, así que después de adelantar primero descarga la parte nueva; VLC espera y luego sigue.
 - **"Episode N (dub) is not available"** (el episodio N doblado no está disponible): ese episodio todavía no tiene doblaje. Cambia a subtitulado.
@@ -247,7 +273,7 @@ Tu historial, lista de pendientes, series que sigues y noticias están en `~/.lo
 ```sh
 cargo build --release        # este ordenador
 ./build-ish.sh               # iSH (necesita: rustup target add i586-unknown-linux-musl)
-./build-release.sh           # archivos de iSH y Linux en dist/
+./build-release.sh           # archivos de iSH, Linux y Android (arm64) en dist/
 ```
 
 En Windows (rustup + Visual Studio Build Tools): `powershell -File build-windows.ps1`.

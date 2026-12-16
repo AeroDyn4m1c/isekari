@@ -2,7 +2,7 @@
 
 **English** | [Español](README.es.md)
 
-Stream anime from the terminal on your **iPad / iPhone** and watch it in **VLC**, or on **Windows** and **Linux** in **mpv**. No Mac, no browser, nothing to download unless you want to.
+Stream anime from the terminal on your **iPad / iPhone** and watch it in **VLC**, on **Android** in the **mpv** app, or on **Windows** and **Linux** in **mpv**. No Mac, no browser, nothing to download unless you want to.
 
 *maku* (幕) is the curtain of a theater, or one act of a play: the curtain rises when an episode starts. It's the successor of isekari, rewritten in Rust, and it's based on the anime part of [kari](https://github.com/dhairya3391/kari) by Dhairya.
 
@@ -25,9 +25,13 @@ Ready: first segment 790 KB in 0.4s, buffering ahead in the background.
 
 **Windows 10/11 (64-bit):** **mpv** (the installer adds it). Optional: `fzf` for nicer menus, `ffmpeg` for downloads as `.mkv`.
 
+**Android (64-bit phones and tablets):**
+- **Termux** (free, from [F-Droid](https://f-droid.org/packages/com.termux/); the Play Store version is outdated)
+- **mpv** (free, Play Store, by Ilya Zhuravlev), or VLC
+
 **Linux (64-bit):** **mpv**. Optional: `fzf` for nicer menus, `ffmpeg` for downloads as `.mkv`.
 
-macOS and Android are coming.
+macOS is coming.
 
 ## Install
 
@@ -43,6 +47,24 @@ wget -qO- https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | s
 ```
 
 The installer downloads the maku program into `/usr/local/bin` and installs `fzf` for the menus.
+
+</details>
+
+<details>
+<summary><b>Android (Termux)</b></summary>
+
+Open Termux and paste:
+
+```sh
+pkg update && pkg upgrade
+curl -sL https://raw.githubusercontent.com/AeroDyn4m1c/maku/main/install.sh | sh
+```
+
+The installer puts maku into Termux and installs `fzf` for the menus. Episodes open in the **mpv** app (or VLC): the first time, Android asks which app to use, pick it and tap **Always**.
+
+For downloads, allow Termux to use your phone's storage once with `termux-setup-storage`, and install ffmpeg for `.mkv` files with `pkg install ffmpeg`.
+
+If an episode stops while Termux is in the background, set Termux's battery use to **Unrestricted** (Settings › Apps › Termux › Battery).
 
 </details>
 
@@ -185,9 +207,9 @@ Each episode is saved as `<title> - Episode 05 (sub).mkv`, with the subtitles in
 mkdir -p /mnt/vlc && mount -t ios . /mnt/vlc
 ```
 
-In the window that opens, pick **On My iPhone** (or **On My iPad**) › **VLC**. iSH may forget this after it restarts; maku tells you when to run the `mount` line again. On Linux, downloads go to `~/Downloads/maku`.
+In the window that opens, pick **On My iPhone** (or **On My iPad**) › **VLC**. iSH may forget this after it restarts; maku tells you when to run the `mount` line again. On Android, downloads go to your phone's **Download/maku** folder (run `termux-setup-storage` once first, maku reminds you); on Linux and Windows to `Downloads/maku`.
 
-**For .mkv files, install ffmpeg once:** `apk add ffmpeg` on iSH (about 100 MB). Without it, maku saves a `.ts` video with a separate `.vtt` subtitle file next to it. On iSH, ffmpeg needs about 20 seconds per episode.
+**For .mkv files, install ffmpeg once:** `apk add ffmpeg` on iSH (about 100 MB), `pkg install ffmpeg` on Android. Without it, maku saves a `.ts` video with a separate `.vtt` subtitle file next to it. On iSH, ffmpeg needs about 20 seconds per episode.
 
 Downloading needs iSH to keep running, like playing does: keep it open, or allow location access (see above) and switch to other apps. If a download is interrupted, run the same command again: it continues where it stopped, and skips episodes that are already saved.
 
@@ -202,7 +224,9 @@ maku follows the anime pipeline of the original kari's AniCine provider:
 
 The stream's CDN refuses any request without a `Referer` header, and VLC for iOS can't send one. On iSH, maku therefore runs a small local server on `127.0.0.1:8642`: VLC plays from it, and maku downloads the video pieces itself (with the header), a little ahead of where VLC is, and keeps them in memory. When VLC asks for a piece that isn't there yet, for example after skipping ahead, the server waits for it instead of answering "not found", because VLC would treat that as the end of the video. That's why iSH has to stay alive in the background while VLC plays.
 
-On Linux, maku skips the local server and starts mpv directly with the headers (VLC if there is no mpv).
+Android uses the same local server: video apps there can't send the header either. maku opens the episode in the app you chose (mpv or VLC), with the subtitles as a track inside the stream, and keeps Termux awake while you watch.
+
+On Windows and Linux, maku skips the local server and starts mpv directly with the headers (VLC if there is no mpv).
 
 maku is written in Rust and is one self-contained program. The iSH build targets older 32-bit processors (i586) and uses plain-Rust encryption, because iSH's emulator gets some modern processor instructions wrong.
 
@@ -215,11 +239,11 @@ Set these as environment variables, e.g. in `~/.profile`:
 | `MAKU_MODE` | `sub` | `sub` or `dub` |
 | `MAKU_QUALITY` | `best` | `best`, `worst`, `1080`, `720`, `480`, `360` |
 | `MAKU_SUB_LANG` | `English` | subtitle language (`Spanish`, `French`, ...) or `none` |
-| `MAKU_PLAYER` | auto | `ish`, `mpv`, `vlc`, or `link` (just print the stream URL) |
-| `MAKU_PORT` | `8642` | local server port (iSH) |
+| `MAKU_PLAYER` | auto | `ish`, `android`, `mpv`, `vlc`, or `link` (just print the stream URL) |
+| `MAKU_PORT` | `8642` | local server port (iSH, Android) |
 | `MAKU_AHEAD` | `20` | video pieces (a few seconds each) buffered ahead of VLC |
 | `MAKU_PARALLEL` | `2` | pieces downloaded at once while streaming |
-| `MAKU_DOWNLOAD_DIR` | `/mnt/vlc` on iSH | where `-D` saves episodes |
+| `MAKU_DOWNLOAD_DIR` | `/mnt/vlc` on iSH, `Download/maku` on Android | where `-D` saves episodes |
 | `MAKU_DL_PARALLEL` | `4` | pieces downloaded at once by `-D` |
 | `MAKU_NO_FZF` | | set to use numbered menus instead of fzf |
 | `MAKU_NO_CLEAR` | | set to keep the screen from being cleared |
@@ -231,6 +255,8 @@ Your history, watchlist, following list and news are in `~/.local/state/maku/` (
 ## Troubleshooting
 
 - **VLC opens but nothing plays / stops after a few seconds.** iSH was suspended. Allow location access for iSH (Settings → iSH → Location → **Always**), and don't force-close iSH while watching. To see what the local server did, run `tail -30 ~/.cache/maku/proxy.log`.
+- **Android: the episode stops after a while.** Samsung and other phones close apps in the background to save battery. Set Termux's battery use to **Unrestricted** (Settings › Apps › Termux › Battery).
+- **Android: no subtitles.** If maku said "Subtitles could not be loaded", play the episode again. Otherwise tap the subtitles button in the player and pick the track (VLC keeps it off at first).
 - **"Could not download the first video segments"**: the video server didn't deliver the start of the episode. Your Wi-Fi or internet provider may be blocking it; try another network.
 - **Skipping ahead pauses for a moment.** maku only downloads a little ahead of VLC, so after a skip it first downloads the new part; VLC waits and then continues.
 - **"Episode N (dub) is not available"**: that episode has no dub yet. Switch to sub.
@@ -245,7 +271,7 @@ Your history, watchlist, following list and news are in `~/.local/state/maku/` (
 ```sh
 cargo build --release        # this computer
 ./build-ish.sh               # iSH (needs: rustup target add i586-unknown-linux-musl)
-./build-release.sh           # iSH and Linux release files into dist/
+./build-release.sh           # iSH, Linux and Android (arm64) release files into dist/
 ```
 
 On Windows (rustup + Visual Studio Build Tools): `powershell -File build-windows.ps1`.

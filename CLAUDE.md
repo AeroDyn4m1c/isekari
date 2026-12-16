@@ -102,3 +102,13 @@ Windows is verified on the owner's PC with the 3.1.0-alpha.1 exe (prerelease ass
 ## Android work (2026-12-16, Linux session)
 
 Version **3.1.0-alpha.2** on `maku-test-branch`: Android support as described in the code map (Player::Android, dns.rs, master playlist with subtitles, arm64 build, install.sh for Termux). Tested on Linux only (Android path with `MAKU_PLAYER=android`, own DNS with hidden resolv.conf). **Tested on the owner's Samsung A55 (2026-12-16): installs and plays; subtitles show in mpv-android** (missing once on the first try, then fine without changes; likely a failed subtitle download, which now prints a message). Termux from F-Droid or GitHub, not the old Play Store one. Still to check there: subtitles in VLC, playback continues with Termux in the background, `-D` into Download/maku, `maku -S`. READMEs (EN+ES) still need a Termux install section once the phone steps are confirmed. Launch of 3.1.0 stable afterwards needs a Windows exe built with version 3.1.0 (on the PC).
+
+## Launch of 3.1.0 (prepared 2026-12-16, Linux session)
+
+Version **3.1.0** (Cargo.toml) on `maku-test-branch`, READMEs (EN+ES) have the Android/Termux section. Download and sync confirmed on the A55; long background playback is left to the owner's friends.
+
+Launch order (each GitHub step needs the owner's yes):
+1. Linux: push `maku-test-branch`, fast-forward `main` to it and push `main`, create a **draft** release `maku-3.1.0` with `dist/maku-ish`, `dist/maku-linux-x86_64`, `dist/maku-linux-arm64`.
+2. **Windows PC:** `git checkout main && git pull --ff-only`, `powershell -File build-windows.ps1` (must print version 3.1.0), `gh release upload maku-3.1.0 dist\maku-windows-x86_64.exe`, then publish it: `gh release edit maku-3.1.0 --draft=false --latest`. Check: `maku -u` on the PC goes from 3.1.0-alpha.1 to 3.1.0 (first real test of the exe replacing itself).
+3. Then on any machine: `maku -u` on iPad/Linux/phone, and the AUR package can be bumped to 3.1.0 (see AUR notes) once the owner has an AUR account.
+Between steps 1 and 2, `install.sh` on main points to releases/latest = 3.0.0, which has no Android file: publish soon after merging.

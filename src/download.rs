@@ -67,6 +67,9 @@ pub fn default_dir(player: Player) -> PathBuf {
     }
     if player == Player::Ish {
         PathBuf::from("/mnt/vlc")
+    } else if player == Player::Android {
+        // the phone's Download folder (Termux links it after termux-setup-storage)
+        state::home().join("storage").join("downloads").join("maku")
     } else {
         state::home().join("Downloads").join("maku")
     }
@@ -81,6 +84,9 @@ fn mounted(dir: &str) -> bool {
 
 fn check_dir(dir: &Path, player: Player) -> Result<(), String> {
     let vlc = player == Player::Ish && dir == Path::new("/mnt/vlc");
+    if player == Player::Android && dir.starts_with(state::home().join("storage")) && !state::home().join("storage").join("downloads").is_dir() {
+        return Err("To save downloads in your phone's Download folder, allow Termux to use storage once:\n  termux-setup-storage\nand tap \"Allow\". Then run maku again. (Or save somewhere else with -o FOLDER.)".into());
+    }
     if !dir.is_dir() {
         if vlc {
             return Err("To save downloads into VLC, connect VLC's folder to iSH once:\n  mkdir -p /mnt/vlc && mount -t ios . /mnt/vlc\nand pick \"On My iPhone/iPad > VLC\" in the window that opens. Then run maku again.\n(Or save somewhere else with -o FOLDER.)".into());

@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::TcpStream;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -91,7 +91,7 @@ struct Sock(TcpStream);
 impl Sock {
     fn connect(host: &str, port: u16) -> io::Result<Sock> {
         let mut last = io::Error::new(io::ErrorKind::NotFound, format!("no address for {host}"));
-        for addr in (host, port).to_socket_addrs()? {
+        for addr in crate::dns::lookup(host, port)? {
             match TcpStream::connect_timeout(&addr, CONNECT) {
                 Ok(s) => {
                     let _ = s.set_nodelay(true);

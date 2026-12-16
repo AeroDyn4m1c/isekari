@@ -265,6 +265,14 @@ fn serve(sh: &Shared, mut conn: TcpStream) -> io::Result<()> {
 
     let found: Option<(&str, Arc<Vec<u8>>)> = if path == "/maku.txt" {
         Some(("text/plain", Arc::new(b"maku\n".to_vec())))
+    } else if let Some(id) = path.strip_prefix('/').and_then(|p| p.strip_suffix("m.m3u8")).and_then(|p| p.parse::<u64>().ok()) {
+        // Android: a master playlist that carries the subtitles as a track,
+        // since video apps there can't be handed a subtitle file
+        let st = sh.lock();
+        st.ep.as_ref().filter(|e| e.id == id).map(|e| ("application/vnd.apple.mpegurl", Arc::new(master_playlist(id, e.sub.is_some()).into_bytes())))
+    } else if let Some(id) = path.strip_prefix('/').and_then(|p| p.strip_suffix("s.m3u8")).and_then(|p| p.parse::<u64>().ok()) {
+        let st = sh.lock();
+        st.ep.as_ref().filter(|e| e.id == id && e.sub.is_some()).map(|e| ("application/vnd.apple.mpegurl", Arc::new(sub_playlist(id, &e.playlist).into_bytes())))
     } else if let Some(id) = path.strip_prefix('/').and_then(|p| p.strip_suffix(".m3u8")).and_then(|p| p.parse::<u64>().ok()) {
         let st = sh.lock();
         st.ep.as_ref().filter(|e| e.id == id).map(|e| ("application/vnd.apple.mpegurl", Arc::new(e.playlist.clone().into_bytes())))
@@ -301,6 +309,30 @@ fn serve(sh: &Shared, mut conn: TcpStream) -> io::Result<()> {
 }
 
 /// "/<id>/<n>.ts" -> (id, n)
+/// `{id}m.m3u8`: the episode as one variant plus, when there are
+/// subtitles, a WebVTT subtitle track (`{id}s.m3u8`).
+fn master_playlist(id: u64, sub: bool) -> String {
+    let mut m = String::from("#EXTM3U\n#EXT-X-VERSION:3\n");
+    if sub {
+        m.push_str(&format!("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"Subtitles\",LANGUAGE=\"en\",DEFAULT=YES,AUTOSELECT=YES,FORCED=NO,URI=\"{id}s.m3u8\"\n"));
+        m.push_str("#EXT-X-STREAM-INF:BANDWIDTH=2000000,SUBTITLES=\"subs\"\n");
+    } else {
+        m.push_str("#EXT-X-STREAM-INF:BANDWIDTH=2000000\n");
+    }
+    m.push_str(&format!("{id}.m3u8\n"));
+    m
+}
+
+/// `{id}s.m3u8`: the whole subtitle file as one segment as long as the episode.
+fn sub_playlist(id: u64, media: &str) -> String {
+    let total: f64 = media.lines().filter_map(|l| l.strip_prefix("#EXTINF:")?.split(',').next()?.trim().parse::<f64>().ok()).sum();
+    let total = total.max(1.0);
+    format!(
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:{}\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:{total:.3},\n{id}.vtt\n#EXT-X-ENDLIST\n",
+        total.ceil() as u64
+    )
+}
+
 fn segment_path(path: &str) -> Option<(u64, usize)> {
     let (id, file) = path.strip_prefix('/')?.split_once('/')?;
     Some((id.parse().ok()?, file.strip_suffix(".ts")?.parse().ok()?))

@@ -2,6 +2,7 @@
 //! Successor of isekari (kari for iSH), itself a port of the anime part of
 //! kari by Dhairya (https://github.com/dhairya3391/kari, MIT).
 
+mod dns;
 mod download;
 mod hls;
 mod http;
@@ -28,6 +29,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub enum Player {
     /// iPad/iPhone: VLC through the local proxy, opened with a tappable link.
     Ish,
+    /// Android (Termux): the same proxy, opened in a video app (mpv or VLC).
+    Android,
     Mpv,
     Vlc,
     /// Only print the stream details.
@@ -63,15 +66,24 @@ fn is_ish() -> bool {
         .unwrap_or(false)
 }
 
+/// Termux on Android (the Android build is a static Linux program).
+pub fn is_android() -> bool {
+    cfg!(target_os = "linux")
+        && (env("TERMUX_VERSION").is_some() || env("ANDROID_ROOT").is_some() || std::path::Path::new("/system/bin/app_process").exists())
+}
+
 fn detect_player() -> Player {
     match env("MAKU_PLAYER").map(|p| p.to_ascii_lowercase()).as_deref() {
         Some("ish") => return Player::Ish,
+        Some("android") => return Player::Android,
         Some("mpv") => return Player::Mpv,
         Some("vlc") => return Player::Vlc,
         Some("link") => return Player::Link,
         _ => {}
     }
-    if cfg!(target_os = "linux") && is_ish() {
+    if is_android() {
+        Player::Android
+    } else if cfg!(target_os = "linux") && is_ish() {
         Player::Ish
     } else if ui::has("mpv") {
         Player::Mpv
@@ -95,12 +107,13 @@ Options:
   -c, --continue          continue watching from history
   -D, --download          download instead of playing; episodes after the anime
                           (N, N-M, N- or all) or asked for: maku -D frieren 1-12
-  -o, --output DIR        download folder (default: VLC's folder /mnt/vlc on iSH)
+  -o, --output DIR        download folder (default: VLC's folder /mnt/vlc on iSH,
+                          Download/maku on Android, ~/Downloads/maku elsewhere)
   -d, --dub               play the English dub
   -e, --episode N         start at episode N
   -q, --quality Q         best | worst | 1080 | 720 | 480 | 360
   -s, --sub-lang LANG     subtitle language (default: English, \"none\" to disable)
-  -p, --player P          ish | mpv | vlc | link  (default: auto)
+  -p, --player P          ish | android | mpv | vlc | link  (default: auto)
   -w, --watchlist [NAME]  add NAME to the watchlist, or open the watchlist
   -f, --follow [NAME]     search NAME and follow it for news, or open the following list
   -n, --news              check followed anime for new seasons, movies, episodes
@@ -351,7 +364,7 @@ fn play_episode(app: &mut App) -> bool {
     menus::watchlist_started(app);
     let name = format!("{} - Episode {}", a.title, app.ep);
     match app.player {
-        Player::Ish => return play_ish(app, &stream),
+        Player::Ish | Player::Android => return play_ish(app, &stream),
         Player::Mpv => {
             let mut c = Command::new("mpv");
             c.arg(format!("--force-media-title={name}"))
@@ -412,6 +425,39 @@ pub fn load_media(c: &mut Client, stream: &source::Stream, quality: &str) -> Res
 }
 
 /// iPad/iPhone: play through the local proxy and show a link that opens VLC.
+/// Android: hand the local stream to a video app. Android asks which app
+/// (mpv or VLC) the first time; "Always" makes it the default.
+fn open_android(app: &mut App, url: &str) -> bool {
+    if !app.keepalive {
+        app.keepalive = true;
+        // keeps Termux (and the proxy) running while the video app is in front
+        if ui::has("termux-wake-lock") {
+            let _ = Command::new("termux-wake-lock").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+        }
+    }
+    let opened = Command::new("am")
+        .args(["start", "-a", "android.intent.action.VIEW", "-t", "video/*", "-d", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if opened {
+        eprintln!("\n\x1b[1;32mOpening the episode in your video app...\x1b[0m");
+    } else {
+        eprintln!("\n\x1b[1;33mCould not open a video app. Install mpv (or VLC) from the Play Store, or open this\nlink in it (mpv: + > Open URL, VLC: More > New stream):\x1b[0m\n{url}");
+    }
+    eprintln!(
+        "\x1b[2m{} - Episode {}/{} ({})\nKeep Termux open in the background while you watch.\x1b[0m",
+        title(app),
+        app.ep,
+        ep_count(app),
+        app.mode
+    );
+    ui::pause("When you're done watching, come back and press Enter for the menu.");
+    true
+}
+
 fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
     if app.proxy.is_none() {
         match proxy::Proxy::start(app.port, Some(state::cache_dir().join("proxy.log"))) {
@@ -466,6 +512,10 @@ fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
         Err(e) => info(&format!("Warning: the local proxy test failed ({e}). Try VLC anyway.")),
     }
 
+    if app.player == Player::Android {
+        let url = format!("{}/{id}m.m3u8", proxy.base());
+        return open_android(app, &url);
+    }
     if !app.keepalive {
         app.keepalive = true;
         start_keepalive();

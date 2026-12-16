@@ -15,6 +15,8 @@ fn asset_name() -> Option<&'static str> {
         Some("maku-ish")
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         Some("maku-linux-x86_64")
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        Some("maku-linux-arm64")
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         Some("maku-windows-x86_64.exe")
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {

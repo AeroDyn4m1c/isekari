@@ -488,7 +488,10 @@ fn play_ish(app: &mut App, stream: &source::Stream) -> bool {
     let mut sub = None;
     if let Some(s) = &stream.sub_url {
         step("Loading subtitles...");
-        sub = app.client.get_ok(s, &[("Referer", &stream.referer)]).ok().map(|r| r.body);
+        match app.client.get_ok(s, &[("Referer", &stream.referer)]) {
+            Ok(r) => sub = Some(r.body),
+            Err(e) => info(&format!("Subtitles could not be loaded ({e}); the episode plays without them. Try it again for subtitles.")),
+        }
     }
     let local_url = format!("{}/{id}.m3u8", proxy.base());
     let local_sub = sub.as_ref().map(|_| format!("{}/{id}.vtt", proxy.base()));
